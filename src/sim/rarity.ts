@@ -10,8 +10,8 @@
  */
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
-/** 视觉表现阶位：四档基础稀有度 + 天选极鲜（god）鎏金阶。 */
-export type RarityTier = Rarity | 'god';
+/** 视觉表现阶位：四档基础稀有度 + 极品鎏金（mythic） + 天选极鲜（god）。 */
+export type RarityTier = Rarity | 'mythic' | 'god';
 
 export const RARITY_ORDER: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
 
@@ -80,17 +80,32 @@ export const GOD_RARITY_STYLE: RarityStyle = {
   cellAlpha: 0.38,
 };
 
+/** 第 5 档极品鎏金暖橙（严格限秘境双皇等极少数顶级珍味，绝不泛滥）。 */
+export const MYTHIC_RARITY_STYLE: RarityStyle = {
+  label: '极品',
+  frame: 0xEE8C18,
+  glow: 0xFFD052,
+  ink: 0x9C4406,
+  float: 0xFFD454,
+  cell: 0xF5AD3C,
+  cellAlpha: 0.38,
+};
+
 /** 第 5 档极品橙预留常量（兼容旧引用）。 */
 export const RESERVED_RARITY_STYLE = {
-  mythic: { label: '极品', frame: 0xEE8C18, glow: 0xFFD052, ink: 0x8A3A10, float: 0xFFD052, cell: 0xF0B060, cellAlpha: 0.36 },
+  mythic: MYTHIC_RARITY_STYLE,
 } as const;
 
-export function resolveRarityTier(rarity: Rarity, quality?: string): RarityTier {
-  return quality === 'god' ? 'god' : rarity;
+export function resolveRarityTier(rarity: Rarity, quality?: string, mythic?: boolean): RarityTier {
+  if (quality === 'god') return 'god';
+  if (mythic) return 'mythic';
+  return rarity;
 }
 
 export function rarityStyleOf(tier: RarityTier): RarityStyle {
-  return tier === 'god' ? GOD_RARITY_STYLE : RARITY_STYLE[tier];
+  if (tier === 'god') return GOD_RARITY_STYLE;
+  if (tier === 'mythic') return MYTHIC_RARITY_STYLE;
+  return RARITY_STYLE[tier];
 }
 
 export function rarityRank(r: Rarity): number {
@@ -102,7 +117,9 @@ export function rarityLabel(r: Rarity): string {
 }
 
 export function rarityTierLabel(tier: RarityTier): string {
-  return tier === 'god' ? '极鲜' : RARITY_STYLE[tier].label;
+  if (tier === 'god') return '极鲜';
+  if (tier === 'mythic') return '极品';
+  return RARITY_STYLE[tier].label;
 }
 
 export function rarityFrame(r: Rarity): number {

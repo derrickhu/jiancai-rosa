@@ -18,6 +18,7 @@ import {
   fridgeItemQty,
   fridgeKind,
   itemRarity,
+  itemVisualTier,
   previewFridgeAfterHaul,
   rarityRank,
   rarityStyleOf,
@@ -99,7 +100,9 @@ function fridgeSlotRarity(it: FridgeItem): Rarity {
 }
 
 function tierSortScore(tier: RarityTier): number {
-  return tier === 'god' ? 4 : rarityRank(tier);
+  if (tier === 'god') return 5;
+  if (tier === 'mythic') return 4;
+  return rarityRank(tier);
 }
 
 function tierFloatColor(tier: RarityTier, rotten = false): number {
@@ -436,7 +439,7 @@ export class ResultPanel extends PIXI.Container {
     for (const it of items) {
       const rotten = it.quality === 'rotten';
       const rarity = itemRarity(it.defId);
-      const tier: RarityTier = rotten ? 'common' : resolveRarityTier(rarity, it.quality);
+      const tier: RarityTier = rotten ? 'common' : itemVisualTier(it.defId, it.quality);
       const key = `${it.defId}|${rotten ? 'rotten' : tier}`;
       const hit = map.get(key);
       if (hit) {
@@ -478,6 +481,7 @@ export class ResultPanel extends PIXI.Container {
       rare: 0,
       epic: 0,
       legendary: 0,
+      mythic: 0,
       god: 0,
     };
     for (const g of groups) {
@@ -487,6 +491,7 @@ export class ResultPanel extends PIXI.Container {
 
     const goodEntries: Array<{ tier: RarityTier; text: string }> = [];
     if (tierCounts.god > 0) goodEntries.push({ tier: 'god', text: `极鲜×${tierCounts.god}` });
+    if (tierCounts.mythic > 0) goodEntries.push({ tier: 'mythic', text: `极品×${tierCounts.mythic}` });
     if (tierCounts.legendary > 0) goodEntries.push({ tier: 'legendary', text: `珍品×${tierCounts.legendary}` });
     if (tierCounts.epic > 0) goodEntries.push({ tier: 'epic', text: `上品×${tierCounts.epic}` });
     if (tierCounts.rare > 0) goodEntries.push({ tier: 'rare', text: `良品×${tierCounts.rare}` });
@@ -1003,6 +1008,12 @@ export class ResultPanel extends PIXI.Container {
           color: 0xFFD454,
           size: 42,
         };
+      case 'mythic':
+        return {
+          text: `✦ 极品 · ${row.name} ×${row.qty}`,
+          color: 0xFFD454,
+          size: 42,
+        };
       case 'legendary':
         return {
           text: `✦ 珍品 · ${row.name} ×${row.qty}`,
@@ -1431,7 +1442,7 @@ export class ResultPanel extends PIXI.Container {
     const isDish = fridgeKind(it) === 'dish';
     const rotten = !isDish && it.quality === 'rotten';
     const baseRarity = fridgeSlotRarity(it);
-    const tier: RarityTier = rotten ? 'common' : resolveRarityTier(baseRarity, it.quality);
+    const tier: RarityTier = rotten ? 'common' : (isDish ? resolveRarityTier(baseRarity, it.quality) : itemVisualTier(it.defId, it.quality));
     const style = rarityStyleOf(tier);
 
     const root = new PIXI.Container();

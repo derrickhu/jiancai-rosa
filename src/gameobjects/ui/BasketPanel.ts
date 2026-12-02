@@ -14,13 +14,13 @@ import {
   displayName,
   footprint,
   getItem,
+  itemVisualTier,
   occupiedCells,
   packStagingLayout,
   previewDrop,
   rarityStyleOf,
   rarityTierLabel,
   repackBasketWithStaging,
-  resolveRarityTier,
   tryAutoPackBasket,
   basketCellKind,
   type BasketItem,
@@ -441,7 +441,7 @@ export class BasketPanel extends PIXI.Container {
       const name = displayName(selFood.defId, selFood.inspected, selFood.quality);
       const zoneTxt = def.zone === 'wet' ? '湿货' : '干货';
       const rotten = selFood.quality === 'rotten';
-      const tier: RarityTier = rotten ? 'common' : resolveRarityTier(def.rarity, selFood.quality);
+      const tier: RarityTier = rotten ? 'common' : itemVisualTier(selFood.defId, selFood.quality);
       const style = rarityStyleOf(tier);
       const tierTagTxt = rotten ? '[蔫货]' : `[${rarityTierLabel(tier)}]`;
 
@@ -856,7 +856,7 @@ export class BasketPanel extends PIXI.Container {
     const root = new PIXI.Container();
     const on = opts.uid === this.selectedUid;
     const rotten = opts.quality === 'rotten';
-    const tier: RarityTier = rotten ? 'common' : resolveRarityTier(opts.rarity, opts.quality);
+    const tier: RarityTier = rotten ? 'common' : itemVisualTier(opts.defId, opts.quality);
     const bg = new PIXI.Graphics();
     this._paintItemCell(bg, opts.w, opts.h, tier, on, rotten);
     root.addChild(bg);
@@ -887,7 +887,7 @@ export class BasketPanel extends PIXI.Container {
     selected: boolean,
     rotten = false,
   ): void {
-    const baseRarity: Rarity = tier === 'god' ? 'legendary' : tier;
+    const baseRarity: Rarity = tier === 'god' || tier === 'mythic' ? 'legendary' : tier;
     const style = rarityStyleOf(tier);
     drawItemSlotBox(g, 0, 0, w, h, {
       radius: 10,
@@ -1061,7 +1061,7 @@ export class BasketPanel extends PIXI.Container {
     const bw = Math.max(cell, fw * cell - 3);
     const bh = Math.max(cell, fh * cell - 3);
     const rotten = drag.quality === 'rotten';
-    const tier: RarityTier = rotten ? 'common' : resolveRarityTier(def.rarity, drag.quality);
+    const tier: RarityTier = rotten ? 'common' : itemVisualTier(drag.defId, drag.quality);
     const wrap = new PIXI.Container();
     wrap.alpha = 0.94;
     const bg = new PIXI.Graphics();

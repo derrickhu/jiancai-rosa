@@ -50,10 +50,10 @@ import {
   drawInkDivider,
   drawPlaqueTitle,
   drawStretchSheet,
-  makePlateItem,
   makeSealStamp,
   sceneSprite,
 } from './scenePanel';
+import { formatSecretFoodToast, makeSecretFoodDisplay, playSecretLootFloats } from './secretLootUi';
 
 const DICE_BG = 'subpkg_images/special_secret_dice_bg.jpg';
 const COIN_ART = 'subpkg_images/special_secret_coin.png';
@@ -93,6 +93,7 @@ export class DiceBoardOverlay {
   private _pawnSprite: PIXI.Sprite | null = null;
   private _diceSprite: PIXI.Sprite | null = null;
   private _modalHost = new PIXI.Container();
+  private _lootFxLayer = new PIXI.Container();
 
   constructor() {
     this.root.zIndex = 60;
@@ -199,9 +200,11 @@ export class DiceBoardOverlay {
     // ── 底部清爽单排三钮（翻倍押注 / 遥控骰子[广告或金币] / 加买3骰）──────────
     this._drawBoosters(20, boosterY, w - 40, boosterH, onReady);
 
-    // ── 弹窗层（遥控 1–6 选择 / 续骰广告挽留 / 最终结算）────────────────────
+    // ── 弹窗层（遥控 1–6 选择 / 续骰广告挽留 / 最终结算）+ 顶层收获飘字 ─────
     this._modalHost = new PIXI.Container();
-    this.root.addChild(this._modalHost);
+    this._lootFxLayer = new PIXI.Container();
+    this._lootFxLayer.eventMode = 'none';
+    this.root.addChild(this._modalHost, this._lootFxLayer);
     if (this._showRemotePicker) {
       this._drawRemoteDicePicker(onReady);
     } else if (this._settledSummary) {
@@ -841,8 +844,14 @@ export class DiceBoardOverlay {
           this._animPhase = 'idle';
           this._pendingOutcome = null;
           AudioManager.play(outcome?.passedStart || outcome?.primary.tileIndex === 8 ? 'recipe_paper' : 'event_pop');
+          const landedFoods: Array<{ defId: string; qty: number }> = [];
+          if (outcome?.lapFood) landedFoods.push(outcome.lapFood);
+          if (outcome?.primary.foodGained) landedFoods.push(outcome.primary.foodGained);
+          if (outcome?.chained?.foodGained) landedFoods.push(outcome.chained.foodGained);
+
           if (outcome?.passedStart) {
-            Platform.showToast(`绕完第 ${this._state.laps} 圈！通宝 +${outcome.lapCoins}`, 'success');
+            const extraStr = outcome.lapFood ? ` · ${formatSecretFoodToast(outcome.lapFood.defId, outcome.lapFood.qty)}` : '';
+            Platform.showToast(`绕完第 ${this._state.laps} 圈！通宝 +${outcome.lapCoins}${extraStr}`, 'success');
           } else if (outcome) {
             const msg = outcome.chained ? `${outcome.primary.title} → ${outcome.chained.desc}` : outcome.primary.desc;
             Platform.showToast(msg, 'success');
@@ -857,6 +866,9 @@ export class DiceBoardOverlay {
             }
           }
           this.relayout();
+          if (landedFoods.length > 0) {
+            playSecretLootFloats(this._lootFxLayer, landedFoods, { startYRatio: 0.50 });
+          }
         }
       }
     }
@@ -868,6 +880,9 @@ export class DiceBoardOverlay {
     this._settledSummary = settleDiceBoardRewards(this._state, unowned);
     AudioManager.play('recipe_paper');
     this._drawSettlementModal(this._settledSummary, () => {});
+    if (this._settledSummary.foods.length > 0) {
+      playSecretLootFloats(this._lootFxLayer, this._settledSummary.foods, { startYRatio: 0.56 });
+    }
   }
 
   private _drawSettlementModal(summary: DiceRewardSummary, onReady: () => void): void {
@@ -929,20 +944,24 @@ export class DiceBoardOverlay {
     if (shownFoods.length > 0) {
       const fHead = makeText('heading', '本局巡街拾获食材', SCENE_INK.ink, { size: 22 });
       fHead.anchor.set(0.5, 0);
-      fHead.position.set(pw / 2, 240);
+      fHead.position.set(pw / 2, 236);
       card.addChild(fHead);
 
-      const step = Math.min(132, Math.floor((pw - 70) / shownFoods.length));
+      const step = Math.min(144, Math.floor((pw - 46) / shownFoods.length));
+      const iconSize = shownFoods.length <= 2 ? 122 : shownFoods.length === 3 ? 108 : 96;
       const startX = pw / 2 - ((shownFoods.length - 1) * step) / 2;
       shownFoods.forEach((f, idx) => {
         const fx = startX + idx * step;
-        const plate = makePlateItem({ iconPath: resolveItemAssetPath(f.defId), plateW: 90, qty: f.qty });
-        plate.position.set(fx, 340);
-        card.addChild(plate);
-        const fn = makeText('caption', `${getItem(f.defId).name}×${f.qty}`, SCENE_INK.ink, { size: 18, fontWeight: '700' });
-        fn.anchor.set(0.5, 0);
-        fn.position.set(fx, 384);
-        card.addChild(fn);
+        const disp = makeSecretFoodDisplay({
+          defId: f.defId,
+          size: iconSize,
+          qty: f.qty,
+          showName: true,
+          showFootprint: true,
+          maxNameW: step - 8,
+        });
+        disp.position.set(fx, 336);
+        card.addChild(disp);
       });
     } else {
       const tip = makeText('body', '善用遥控骰精准踩进「古集暗库」或绕圈开牌坊盲箱可赢秘境稀货！', SCENE_INK.muted, {

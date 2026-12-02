@@ -8,7 +8,8 @@ import { KitchenManager } from '@/managers/KitchenManager';
 import { RunManager } from '@/managers/RunManager';
 import {
   MARKET_PLAN,
-  SECRET_DAILY_LIMIT,
+  SECRET_DAILY_AD_EXTRA,
+  SECRET_DAILY_FREE,
   SECRET_ENTRY_STAMINA,
   SECRET_ITEM_LIST,
   SECRET_MARKET_UNLOCK_LEVEL,
@@ -28,8 +29,9 @@ import {
   outingHasSecretVision,
   ownsRouteToMarket,
   ownsVehicle,
+  secretAdExtraLeftToday,
+  secretFreeRunsLeftToday,
   secretMarketUnlocked,
-  secretNextEntryGoldCost,
   secretRunsLeftToday,
   specialLootIds,
   specialMarketForVehicle,
@@ -124,6 +126,8 @@ const DOCK_ZOOM: Record<VehicleId, number> = {
   truck: 1.08,
 };
 
+type BrowseTab = VehicleId | 'activity';
+
 export class DestinationScene implements Scene {
   readonly name = 'destinations';
   readonly container = new PIXI.Container();
@@ -131,7 +135,7 @@ export class DestinationScene implements Scene {
   private _inspectHost = new PIXI.Container();
   private _inspect: ItemInspectView | null = null;
   private _scroller: VerticalScroller;
-  private _browse: VehicleId = 'walk';
+  private _browse: BrowseTab = 'walk';
   private _loot = new MarketLootPanel();
   private _secretShop = new SecretShopPanel();
   private _xiangkoGo: PIXI.Container | null = null;
@@ -282,57 +286,75 @@ export class DestinationScene implements Scene {
     const buffs = liveHudBuffs(KitchenManager.save);
     const hudBottom = hudY + 84 + (buffs.length ? 46 : 0);
 
-    // ── 交通工具手绘路牌切页签 ──────────────────────────────────────────────
+    // ── 交通工具 + 独立「活动」手绘路牌切页签 ────────────────────────────────
     const tabsY = hudBottom + 6;
     this._ui.addChild(this._vehicleTabStrip(20, tabsY, w - 40, TAB_BAR_H));
 
-    // ── 中部集市路线宣纸画片列表 ────────────────────────────────────────────
+    // ── 中部集市路线 / 活动宣纸画片列表 ─────────────────────────────────────
     const listTop = tabsY + TAB_BAR_H + 8;
     const bottomPad = Math.max(24, (Number.isFinite(Game.safeBottom) ? Game.safeBottom : 0) + 18);
     const homeY = h - HOME_H - bottomPad;
+    const isActivityTab = this._browse === 'activity';
     const dockY = homeY - 12 - DOCK_H;
-    const listH = Math.max(220, dockY - 10 - listTop);
-
-    const offer = vehicleOffer(KitchenManager.save, this._browse);
-    const spots = offer === 'locked' ? [] : marketsForVehicle(this._browse);
-    const specialId = ownsVehicle(KitchenManager.save, this._browse)
-      ? specialMarketForVehicle(this._browse)
-      : null;
-    const special = specialId ? getSpecialMarket(specialId) : null;
-    const showSecret = !TutorialManager.isActive && offer !== 'locked';
-    const cardCount = (showSecret ? 1 : 0) + spots.length + (special ? 1 : 0);
-    const cardStep = CARD_H + CARD_GAP;
-    const contentH = cardCount > 0 ? cardCount * CARD_H + Math.max(0, cardCount - 1) * CARD_GAP + 8 : listH;
+    const listH = Math.max(220, (isActivityTab ? homeY - 12 : dockY - 10) - listTop);
 
     const list = new PIXI.Container();
-    let idxOffset = 0;
-    if (showSecret) {
+    const cardStep = CARD_H + CARD_GAP;
+    let contentH = listH;
+
+    if (this._browse === 'activity') {
+      // 独立「活动」页签：目前包含晨雾秘境，后续新增限时/趣味活动统一收拢于此
       list.addChild(this._secretMistCard(20, 0, w - 40, CARD_H, onReady));
-      idxOffset = 1;
-    }
-    spots.forEach((market, i) => {
-      list.addChild(this._card(market, 20, (i + idxOffset) * cardStep, w - 40, CARD_H, onReady));
-    });
-    if (special) {
-      list.addChild(this._specialCard(special, 20, (spots.length + idxOffset) * cardStep, w - 40, CARD_H, onReady));
-    }
-    if (!cardCount) {
-      const emptySlip = new PIXI.Container();
-      const sw = w - 80;
-      const sh = 150;
-      const sx = 40;
-      const sy = Math.max(16, Math.round((listH - sh) / 2));
-      this._drawSheetBg(emptySlip, sx, sy, sw, sh);
-      const prevRide = vehicleById(neighborVehicle(this._browse, -1));
-      const msg = offer === 'locked'
-        ? `先添置「${prevRide.name}」，才能打通这趟远路`
-        : '更远的市集还在探路中';
-      const empty = makeText('heading', msg, INK, { size: 26 });
-      empty.anchor.set(0.5);
-      fitTextWidth(empty, sw - 56);
-      empty.position.set(w / 2, sy + sh / 2);
-      emptySlip.addChild(empty);
-      list.addChild(emptySlip);
+
+      const moreSlip = new PIXI.Container();
+      const mw = w - 40;
+      const mh = 112;
+      this._drawSheetBg(moreSlip, 20, cardStep, mw, mh, false);
+      const moreTitle = makeText('heading', '更多市集特色活动筹备中', INK_SOFT, { size: 24 });
+      moreTitle.anchor.set(0.5);
+      moreTitle.position.set(w / 2, cardStep + 38);
+      const moreSub = makeText('caption', '节日庙会、限时趣游等全新活动后续都将收纳在这里', MUTED, { size: 19, fontWeight: '600' });
+      moreSub.anchor.set(0.5);
+      fitTextWidth(moreSub, mw - 48);
+      moreSub.position.set(w / 2, cardStep + 76);
+      moreSlip.addChild(moreTitle, moreSub);
+      list.addChild(moreSlip);
+      contentH = cardStep + mh + 12;
+    } else {
+      const veh = this._browse;
+      const offer = vehicleOffer(KitchenManager.save, veh);
+      const spots = offer === 'locked' ? [] : marketsForVehicle(veh);
+      const specialId = ownsVehicle(KitchenManager.save, veh)
+        ? specialMarketForVehicle(veh)
+        : null;
+      const special = specialId ? getSpecialMarket(specialId) : null;
+      const cardCount = spots.length + (special ? 1 : 0);
+      contentH = cardCount > 0 ? cardCount * CARD_H + Math.max(0, cardCount - 1) * CARD_GAP + 8 : listH;
+
+      spots.forEach((market, i) => {
+        list.addChild(this._card(market, 20, i * cardStep, w - 40, CARD_H, onReady));
+      });
+      if (special) {
+        list.addChild(this._specialCard(special, 20, spots.length * cardStep, w - 40, CARD_H, onReady));
+      }
+      if (!cardCount) {
+        const emptySlip = new PIXI.Container();
+        const sw = w - 80;
+        const sh = 150;
+        const sx = 40;
+        const sy = Math.max(16, Math.round((listH - sh) / 2));
+        this._drawSheetBg(emptySlip, sx, sy, sw, sh);
+        const prevRide = vehicleById(neighborVehicle(veh, -1));
+        const msg = offer === 'locked'
+          ? `先添置「${prevRide.name}」，才能打通这趟远路`
+          : '更远的市集还在探路中';
+        const empty = makeText('heading', msg, INK, { size: 26 });
+        empty.anchor.set(0.5);
+        fitTextWidth(empty, sw - 56);
+        empty.position.set(w / 2, sy + sh / 2);
+        emptySlip.addChild(empty);
+        list.addChild(emptySlip);
+      }
     }
     this._ui.addChild(list);
 
@@ -350,8 +372,10 @@ export class DestinationScene implements Scene {
       hit: { x: 0, y: listTop, w, h: listH },
     });
 
-    // ── 底部座驾展示台 + 回家大木钮 ─────────────────────────────────────────
-    this._ui.addChild(this._vehicleDock(20, dockY, w - 40, DOCK_H, onReady));
+    // ── 底部座驾展示台（仅出行工具页显示）+ 回家大木钮 ──────────────────────
+    if (!isActivityTab) {
+      this._ui.addChild(this._vehicleDock(20, dockY, w - 40, DOCK_H, onReady));
+    }
     this._ui.addChild(this._homeBtn((w - 296) / 2, homeY, 296, HOME_H, onReady));
 
     if (this._inspect) {
@@ -663,14 +687,20 @@ export class DestinationScene implements Scene {
   private _vehicleTabStrip(x: number, y: number, width: number, height: number): PIXI.Container {
     const root = new PIXI.Container();
     root.position.set(x, y);
-    const gap = 10;
-    const tabW = Math.floor((width - gap * (VEHICLES.length - 1)) / VEHICLES.length);
+    const save = KitchenManager.save;
+    const tabs: Array<{ id: BrowseTab; name: string; isActivity?: boolean }> = [
+      ...VEHICLES.map((v) => ({ id: v.id as BrowseTab, name: v.name })),
+      { id: 'activity', name: '活动', isActivity: true },
+    ];
+    const gap = 8;
+    const tabW = Math.floor((width - gap * (tabs.length - 1)) / tabs.length);
     this._watchOnce(DEST_ART.tab);
     const tabTex = gameTexture(DEST_ART.tab);
 
-    VEHICLES.forEach((v, idx) => {
-      const active = this._browse === v.id;
-      const offer = vehicleOffer(KitchenManager.save, v.id);
+    tabs.forEach((tab, idx) => {
+      const active = this._browse === tab.id;
+      const isAct = !!tab.isActivity;
+      const offer = isAct ? 'owned' : vehicleOffer(save, tab.id as VehicleId);
       const cell = new PIXI.Container();
       cell.position.set(idx * (tabW + gap), active ? 0 : 4);
       const ch = active ? height : height - 4;
@@ -679,12 +709,21 @@ export class DestinationScene implements Scene {
         const sp = new PIXI.Sprite(tabTex);
         sp.width = tabW;
         sp.height = ch;
-        if (!active) sp.tint = offer === 'owned' ? 0xE5D4B8 : 0xC9B8A0;
+        if (isAct) {
+          sp.tint = active ? 0xFFEAC2 : 0xE8CCA0;
+        } else if (!active) {
+          sp.tint = offer === 'owned' ? 0xE5D4B8 : 0xC9B8A0;
+        }
         cell.addChild(sp);
       } else {
         const g = new PIXI.Graphics();
-        g.lineStyle(2.5, INK, 1);
-        g.beginFill(active ? 0xFFF7E2 : offer === 'owned' ? 0xE6D5B8 : 0xCEC0AA, 1);
+        g.lineStyle(2.5, isAct ? 0x9C3A1E : INK, 1);
+        g.beginFill(
+          isAct
+            ? (active ? 0xFFF1CF : 0xEBD2A4)
+            : (active ? 0xFFF7E2 : offer === 'owned' ? 0xE6D5B8 : 0xCEC0AA),
+          1,
+        );
         g.drawRoundedRect(0, 0, tabW, ch, 12);
         g.endFill();
         cell.addChild(g);
@@ -692,24 +731,29 @@ export class DestinationScene implements Scene {
 
       if (active) {
         const bar = new PIXI.Graphics();
-        bar.beginFill(RED_INK, 0.9);
-        bar.drawRoundedRect(18, ch - 7, tabW - 36, 4, 2);
+        bar.beginFill(RED_INK, 0.92);
+        bar.drawRoundedRect(14, ch - 7, tabW - 28, 4, 2);
         bar.endFill();
         cell.addChild(bar);
       }
 
-      const txtCol = active ? INK : offer === 'owned' ? INK_SOFT : MUTED;
-      const lbl = makeText('heading', v.name, txtCol, { size: 24 });
+      const txtCol = isAct
+        ? (active ? RED_INK : 0x8F3519)
+        : (active ? INK : offer === 'owned' ? INK_SOFT : MUTED);
+      const lbl = makeText('heading', tab.name, txtCol, { size: 23 });
       lbl.anchor.set(0.5);
-      fitTextWidth(lbl, tabW - 20);
+      fitTextWidth(lbl, tabW - 16);
       lbl.position.set(tabW / 2, ch / 2 - (active ? 2 : 0));
       cell.addChild(lbl);
 
-      if (offer === 'buyable') {
+      // 活动红点：满 8 级且今日免费秘境次数未用时亮朱砂圆点
+      const showActDot = isAct && !TutorialManager.isActive
+        && secretMarketUnlocked(save) && secretFreeRunsLeftToday(save) > 0;
+      if (offer === 'buyable' || showActDot) {
         const dot = new PIXI.Graphics();
         dot.lineStyle(2, INK, 1);
-        dot.beginFill(0xE8A832, 1);
-        dot.drawCircle(tabW - 12, 10, 7);
+        dot.beginFill(showActDot ? 0xD93829 : 0xE8A832, 1);
+        dot.drawCircle(tabW - 11, 10, 7);
         dot.endFill();
         cell.addChild(dot);
       }
@@ -722,9 +766,9 @@ export class DestinationScene implements Scene {
         e.stopPropagation();
         if (TutorialGuard.block('switchVehicle')) return;
         AudioManager.play('ui_click');
-        this._browse = v.id;
-        if (ownsVehicle(KitchenManager.save, v.id)) {
-          KitchenManager.setVehicle(v.id);
+        this._browse = tab.id;
+        if (!isAct && ownsVehicle(KitchenManager.save, tab.id as VehicleId)) {
+          KitchenManager.setVehicle(tab.id as VehicleId);
         }
         this._scroller.reset();
         this.relayout();
@@ -1248,8 +1292,9 @@ export class DestinationScene implements Scene {
     const root = new PIXI.Container();
     const save = KitchenManager.save;
     const unlocked = secretMarketUnlocked(save);
+    const freeLeft = secretFreeRunsLeftToday(save);
+    const adLeft = secretAdExtraLeftToday(save);
     const runsLeft = secretRunsLeftToday(save);
-    const nextGold = secretNextEntryGoldCost(save);
     const visionReady = outingHasSecretVision(save);
 
     this._drawSheetBg(root, x, y, width, height, unlocked && runsLeft > 0);
@@ -1270,7 +1315,7 @@ export class DestinationScene implements Scene {
     const bodyRight = x + width - 26;
     const availW = bodyRight - textX;
 
-    const seal = this._makeSeal('秘境', 44);
+    const seal = this._makeSeal('活动', 44);
     seal.position.set(rightEdge - 20, y + 35);
     root.addChild(seal);
 
@@ -1280,8 +1325,8 @@ export class DestinationScene implements Scene {
     root.addChild(name);
 
     const hintStr = unlocked
-      ? '纵深迷雾路线 · 不限步叠大瓜 & 掷骰巡街'
-      : `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启 · 迷雾寻宝、双小游戏与御膳谱`;
+      ? '每日 1 次免费 · 看广告可加次 · 叠瓜 & 掷骰寻珍'
+      : `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启 · 每日迷雾寻宝与御膳珍味`;
     const hint = makeText('body', hintStr, INK_SOFT, { size: 20 });
     hint.position.set(textX, y + 58);
     fitTextWidth(hint, availW);
@@ -1302,20 +1347,22 @@ export class DestinationScene implements Scene {
 
     const btnH = 56;
     const btnY = y + height - btnH - 14;
-    const goW = 166;
-    const shopW = 108;
+    const goW = 172;
+    const shopW = 104;
     const goX = bodyRight - goW;
     const shopX = goX - shopW - 8;
 
-    // 左侧今日剩余次数 + 古集通宝数
+    // 左侧今日免费 / 广告加次状态 + 古集通宝数
     if (unlocked) {
-      const remainTxt = makeText(
-        'caption',
-        runsLeft > 0 ? `今日 ${runsLeft}/${SECRET_DAILY_LIMIT} 趟` : '今日已满',
-        runsLeft > 0 ? GREEN_INK : RED_INK,
-        { size: 19, fontWeight: '700' },
-      );
+      const statusText = freeLeft > 0
+        ? `今日免费 ${freeLeft}/${SECRET_DAILY_FREE}`
+        : adLeft > 0
+          ? `广告可加 ${adLeft}/${SECRET_DAILY_AD_EXTRA}`
+          : '今日已满';
+      const statusColor = freeLeft > 0 ? GREEN_INK : adLeft > 0 ? TERRACOTTA : RED_INK;
+      const remainTxt = makeText('caption', statusText, statusColor, { size: 19, fontWeight: '700' });
       remainTxt.position.set(textX, btnY + 4);
+      fitTextWidth(remainTxt, Math.max(88, shopX - textX - 6));
       root.addChild(remainTxt);
 
       const coinTex = gameTexture('subpkg_images/special_secret_coin.png');
@@ -1364,7 +1411,7 @@ export class DestinationScene implements Scene {
     });
     root.addChild(shopBtn);
 
-    // 入秘境按钮
+    // 入秘境按钮：每日 1 次免费出发；用完后看广告可加次（最多 3 次）
     if (!unlocked) {
       const lockedGo = makeSlicedButton({
         label: `Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启`,
@@ -1384,7 +1431,7 @@ export class DestinationScene implements Scene {
         Platform.showToast(`厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启晨雾秘境`);
       });
       root.addChild(lockedGo);
-    } else if (runsLeft <= 0 || nextGold === null) {
+    } else if (runsLeft <= 0) {
       const doneGo = makeSlicedButton({
         label: '明日再来',
         width: goW,
@@ -1398,7 +1445,7 @@ export class DestinationScene implements Scene {
       doneGo.eventMode = 'none';
       doneGo.position.set(goX, btnY);
       root.addChild(doneGo);
-    } else if (nextGold === 0) {
+    } else if (freeLeft > 0) {
       const goBtn = this._departBtn(
         goX,
         btnY,
@@ -1410,9 +1457,9 @@ export class DestinationScene implements Scene {
         onReady,
       );
       root.addChild(goBtn);
-    } else if (canEnterSecretMarket(save).canAdFree) {
+    } else {
       const adGo = makeAdButton({
-        label: '免费再探',
+        label: '看广告 +1次',
         width: goW,
         height: btnH,
         skin: 'gold',
@@ -1426,25 +1473,6 @@ export class DestinationScene implements Scene {
         this._enterSecretMarket(true);
       });
       root.addChild(adGo);
-    } else {
-      const canPay = save.money >= nextGold && save.stamina >= SECRET_ENTRY_STAMINA;
-      const paidBtn = makeCoinButton({
-        prefix: '再探',
-        price: nextGold,
-        width: goW,
-        height: btnH,
-        skin: canPay ? 'gold' : 'cream',
-        textColor: canPay ? 0x3B1F08 : 0x8A7358,
-        fontSize: 21,
-        onReady,
-      });
-      paidBtn.position.set(goX, btnY);
-      paidBtn.on('pointertap', (e) => {
-        e.stopPropagation();
-        if (this._scroller.moved) return;
-        this._enterSecretMarket(false);
-      });
-      root.addChild(paidBtn);
     }
 
     return root;
@@ -1605,9 +1633,11 @@ export class DestinationScene implements Scene {
 
   private _switchVehicle(dir: -1 | 1): void {
     if (TutorialGuard.block('switchVehicle')) return;
-    this._browse = neighborVehicle(this._browse, dir);
-    if (ownsVehicle(KitchenManager.save, this._browse)) {
-      KitchenManager.setVehicle(this._browse);
+    const cur: VehicleId = this._browse === 'activity' ? KitchenManager.save.vehicle : this._browse;
+    const next = neighborVehicle(cur, dir);
+    this._browse = next;
+    if (ownsVehicle(KitchenManager.save, next)) {
+      KitchenManager.setVehicle(next);
     }
     this._scroller.reset();
     this.relayout();
@@ -1615,7 +1645,8 @@ export class DestinationScene implements Scene {
 
   private _vehicleDock(x: number, y: number, width: number, height: number, onReady: () => void): PIXI.Container {
     const root = new PIXI.Container();
-    const ride = vehicleById(this._browse);
+    const curVeh: VehicleId = this._browse === 'activity' ? KitchenManager.save.vehicle : this._browse;
+    const ride = vehicleById(curVeh);
     const offer = vehicleOffer(KitchenManager.save, ride.id);
 
     const bg = new PIXI.Graphics();

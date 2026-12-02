@@ -335,6 +335,12 @@ const RARITY_SEAL_STYLE: Record<RarityTier, {
     innerLine: 0xF2DFFF,
     text: 0xFCF7FF,
   },
+  mythic: {
+    fill: 0xDE7D14,
+    stroke: 0x874505,
+    innerLine: 0xFFF3C4,
+    text: 0xFFFDF2,
+  },
   god: {
     fill: 0xDE7D14,
     stroke: 0x874505,

@@ -398,7 +398,7 @@ export const DAILY_AD_LIMITS: Record<DailyAdLimitKey, number> = {
   pickle_boost: 3,
   cat_treat: 2,
   unpack_vip: 3,
-  secret_entry: 1,
+  secret_entry: 3,
   secret_lantern: 2,
   secret_bonus: 3,
   secret_shop_refresh: 1,

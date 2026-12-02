@@ -12,6 +12,7 @@ import {
   fridgeKind,
   getItem,
   itemRarity,
+  itemVisualTier,
   recipeById,
   recipeEatLabel,
   recipeMinStoveLv,
@@ -297,7 +298,12 @@ export function makeItemInspectCard(opts: {
   // ── 顶部实物区：成菜去底盘大尺寸直呈（配柔和墨影），食材/道具保留青花瓷碟托底，轮廓光紧贴实物边缘 ──
   const plateCx = 134;
   const plateCy = 132;
-  const visualTier = resolveRarityTier(view.rarity, view.quality);
+  const visualTier = view.kind === 'food'
+    ? (() => {
+      try { return itemVisualTier(view.defId, view.quality); }
+      catch { return resolveRarityTier(view.rarity, view.quality); }
+    })()
+    : resolveRarityTier(view.rarity, view.quality);
 
   const plateW = 176;
   let itemTex: PIXI.Texture;

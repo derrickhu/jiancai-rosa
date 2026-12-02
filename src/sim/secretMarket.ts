@@ -1,8 +1,10 @@
-import { getItem, SECRET_ITEM_LIST } from './items';
+import { footprint } from './basket';
+import { getItem, itemArea, itemVisualTier, SECRET_ITEM_LIST } from './items';
 import {
   applyNeighborReward,
   canUseDailyAd,
   cookLevel,
+  dailyAdLeft,
   markDailyAdUsed,
   markSpecialVisit,
   specialVisitCount,
@@ -17,15 +19,19 @@ import { unownedSecretRecipes } from './secretShop';
 
 export const SECRET_MARKET_ID = 'secret_mist';
 export const SECRET_MARKET_UNLOCK_LEVEL = 8;
-export const SECRET_DAILY_LIMIT = 4;
+/** 每日免费进入 1 次，看激励视频广告可额外增加最多 3 次（共 4 次/日）。 */
+export const SECRET_DAILY_FREE = 1;
+export const SECRET_DAILY_AD_EXTRA = 3;
+export const SECRET_DAILY_LIMIT = SECRET_DAILY_FREE + SECRET_DAILY_AD_EXTRA;
 export const SECRET_ENTRY_STAMINA = 2;
-/** 每日第 1/2/3/4 次入场门票金币（首趟免金币；第 2 趟起消耗金币，或每日 1 次看广告免门票）。 */
-export const SECRET_ENTRY_GOLD_COSTS = [0, 800, 1800, 3800] as const;
 
 export const SECRET_LANTERN_COST = 200;
 export const SECRET_STALL_EXTRA_COST = 380;
 export const SECRET_VAULT_EXTRA_COST = 850;
-export const SECRET_SATCHEL_CAP = 10;
+/** 秘境行囊 6×4 = 24 格 2D 占位网格（高品质食材占 4~6 格，普通蔬菜占 1~2 格）。 */
+export const SECRET_SATCHEL_COLS = 6;
+export const SECRET_SATCHEL_ROWS = 4;
+export const SECRET_SATCHEL_CAP = SECRET_SATCHEL_COLS * SECRET_SATCHEL_ROWS;
 export const SECRET_OVERFLOW_COIN_EACH = 3;
 export const SECRET_LAYERS = 6;
 export const SECRET_LANES = 3;
@@ -127,6 +133,14 @@ export interface SecretSatchelEntry {
   qty: number;
 }
 
+export interface SecretSatchelPlacement {
+  uid: string;
+  defId: string;
+  x: number;
+  y: number;
+  rot: 0 | 1;
+}
+
 export interface SecretMarketRun {
   date: string;
   attempt: number;
@@ -134,7 +148,12 @@ export interface SecretMarketRun {
   nodes: SecretMazeNode[];
   currentNodeId: string | null;
   currentLayer: number; // -1 起点，0..5 已踏入层
-  /** 走到第 6 层结束；余步 = SECRET_LAYERS - (currentLayer + 1)。 */
+  /** 秘境 2D 网格行囊尺寸与占位物品列表（与常规菜场菜篮一致的占位机制）。 */
+  satchelCols: number;
+  satchelRows: number;
+  satchelItems: SecretSatchelPlacement[];
+  satchelNextUid: number;
+  /** 按 defId 汇总视图（与 satchelItems 实时同步，便于结算与展示）。 */
   satchel: SecretSatchelEntry[];
   satchelCap: number;
   lanternUses: number;
@@ -154,42 +173,108 @@ export function secretVisitsToday(save: KitchenSave, now = Date.now()): number {
   return specialVisitCount(save, SECRET_MARKET_ID, now);
 }
 
-export function secretRunsLeftToday(save: KitchenSave, now = Date.now()): number {
-  return Math.max(0, SECRET_DAILY_LIMIT - secretVisitsToday(save, now));
+export function secretFreeRunsLeftToday(save: KitchenSave, now = Date.now()): number {
+  return Math.max(0, SECRET_DAILY_FREE - secretVisitsToday(save, now));
 }
 
-export function secretNextEntryGoldCost(save: KitchenSave, now = Date.now()): number | null {
-  const used = secretVisitsToday(save, now);
-  if (used >= SECRET_DAILY_LIMIT) return null;
-  return SECRET_ENTRY_GOLD_COSTS[used] ?? SECRET_ENTRY_GOLD_COSTS[SECRET_ENTRY_GOLD_COSTS.length - 1];
+export function secretAdExtraLeftToday(save: KitchenSave, now = Date.now()): number {
+  const visits = secretVisitsToday(save, now);
+  const maxRemain = Math.max(0, SECRET_DAILY_LIMIT - Math.max(visits, SECRET_DAILY_FREE));
+  return Math.min(maxRemain, dailyAdLeft(save, 'secret_entry', now));
+}
+
+export function secretRunsLeftToday(save: KitchenSave, now = Date.now()): number {
+  return secretFreeRunsLeftToday(save, now) + secretAdExtraLeftToday(save, now);
 }
 
 export function canEnterSecretMarket(
   save: KitchenSave,
   now = Date.now(),
   opts?: { byAd?: boolean },
-): { ok: boolean; goldCost: number; staminaCost: number; runsLeft: number; canAdFree: boolean; error?: string } {
-  const runsLeft = secretRunsLeftToday(save, now);
-  const rawGoldCost = secretNextEntryGoldCost(save, now) ?? 0;
-  const canAdFree = rawGoldCost > 0 && canUseDailyAd(save, 'secret_entry', now);
-  const goldCost = opts?.byAd ? 0 : rawGoldCost;
+): {
+  ok: boolean;
+  goldCost: number;
+  staminaCost: number;
+  freeLeft: number;
+  adExtraLeft: number;
+  runsLeft: number;
+  needsAd: boolean;
+  error?: string;
+} {
+  const freeLeft = secretFreeRunsLeftToday(save, now);
+  const adExtraLeft = secretAdExtraLeftToday(save, now);
+  const runsLeft = freeLeft + adExtraLeft;
+  const needsAd = freeLeft <= 0 && adExtraLeft > 0;
 
   if (!secretMarketUnlocked(save)) {
-    return { ok: false, goldCost, staminaCost: SECRET_ENTRY_STAMINA, runsLeft, canAdFree: false, error: `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启晨雾秘境` };
+    return {
+      ok: false,
+      goldCost: 0,
+      staminaCost: SECRET_ENTRY_STAMINA,
+      freeLeft: 0,
+      adExtraLeft: 0,
+      runsLeft: 0,
+      needsAd: false,
+      error: `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启晨雾秘境`,
+    };
   }
   if (runsLeft <= 0) {
-    return { ok: false, goldCost: 0, staminaCost: SECRET_ENTRY_STAMINA, runsLeft: 0, canAdFree: false, error: '今日 4 趟晨雾秘境已逛完，明日晨雾再开' };
+    return {
+      ok: false,
+      goldCost: 0,
+      staminaCost: SECRET_ENTRY_STAMINA,
+      freeLeft: 0,
+      adExtraLeft: 0,
+      runsLeft: 0,
+      needsAd: false,
+      error: '今日晨雾秘境次数已全部用完，明日 0 点重置',
+    };
   }
-  if (opts?.byAd && !canAdFree) {
-    return { ok: false, goldCost: rawGoldCost, staminaCost: SECRET_ENTRY_STAMINA, runsLeft, canAdFree: false, error: '今日看广告免票次数已用完' };
+  if (needsAd && !opts?.byAd) {
+    return {
+      ok: false,
+      goldCost: 0,
+      staminaCost: SECRET_ENTRY_STAMINA,
+      freeLeft,
+      adExtraLeft,
+      runsLeft,
+      needsAd: true,
+      error: '今日免费次数已用完，看广告可增加次数',
+    };
+  }
+  if (opts?.byAd && !canUseDailyAd(save, 'secret_entry', now)) {
+    return {
+      ok: false,
+      goldCost: 0,
+      staminaCost: SECRET_ENTRY_STAMINA,
+      freeLeft,
+      adExtraLeft: 0,
+      runsLeft: freeLeft,
+      needsAd: false,
+      error: '今日看广告加次已用完，明日再来',
+    };
   }
   if (save.stamina < SECRET_ENTRY_STAMINA) {
-    return { ok: false, goldCost, staminaCost: SECRET_ENTRY_STAMINA, runsLeft, canAdFree, error: `入场需要 ${SECRET_ENTRY_STAMINA} 点体力` };
+    return {
+      ok: false,
+      goldCost: 0,
+      staminaCost: SECRET_ENTRY_STAMINA,
+      freeLeft,
+      adExtraLeft,
+      runsLeft,
+      needsAd,
+      error: `入场需要 ${SECRET_ENTRY_STAMINA} 点体力`,
+    };
   }
-  if (save.money < goldCost) {
-    return { ok: false, goldCost, staminaCost: SECRET_ENTRY_STAMINA, runsLeft, canAdFree, error: `门票差 ${goldCost - save.money} 金币` };
-  }
-  return { ok: true, goldCost, staminaCost: SECRET_ENTRY_STAMINA, runsLeft, canAdFree };
+  return {
+    ok: true,
+    goldCost: 0,
+    staminaCost: SECRET_ENTRY_STAMINA,
+    freeLeft,
+    adExtraLeft,
+    runsLeft,
+    needsAd,
+  };
 }
 
 export function paySecretMarketEntry(
@@ -198,24 +283,21 @@ export function paySecretMarketEntry(
   opts?: { byAd?: boolean },
 ): { save: KitchenSave; run?: SecretMarketRun; goldCost: number; visionAll: boolean; error?: string } {
   const check = canEnterSecretMarket(save, now, opts);
-  if (!check.ok) return { save, goldCost: check.goldCost, visionAll: false, error: check.error };
+  if (!check.ok) return { save, goldCost: 0, visionAll: false, error: check.error };
   const spent = spendStamina(save, SECRET_ENTRY_STAMINA, now);
-  if (spent.error) return { save, goldCost: check.goldCost, visionAll: false, error: spent.error };
+  if (spent.error) return { save, goldCost: 0, visionAll: false, error: spent.error };
 
   const attempt = secretVisitsToday(save, now) + 1;
   const visionAll = outingHasSecretVision(spent.save);
-  let nextSave: KitchenSave = {
-    ...spent.save,
-    money: spent.save.money - check.goldCost,
-  };
-  if (opts?.byAd) nextSave = markDailyAdUsed(nextSave, 'secret_entry', now);
+  let nextSave: KitchenSave = { ...spent.save };
+  if (opts?.byAd || check.needsAd) nextSave = markDailyAdUsed(nextSave, 'secret_entry', now);
   if (visionAll) nextSave = consumeSecretVisionBuff(nextSave);
   nextSave = markSpecialVisit(nextSave, SECRET_MARKET_ID, now);
 
   const date = todayKey(now);
   const seed = (now ^ (attempt * 0x9E3779B1)) >>> 0;
   const run = buildSecretMaze(date, attempt, seed, visionAll);
-  return { save: nextSave, run, goldCost: check.goldCost, visionAll };
+  return { save: nextSave, run, goldCost: 0, visionAll };
 }
 
 function hashStr(s: string, salt = 0): number {
@@ -358,6 +440,10 @@ export function buildSecretMaze(
     nodes,
     currentNodeId: null,
     currentLayer: -1,
+    satchelCols: SECRET_SATCHEL_COLS,
+    satchelRows: SECRET_SATCHEL_ROWS,
+    satchelItems: [],
+    satchelNextUid: 1,
     satchel: [],
     satchelCap: SECRET_SATCHEL_CAP,
     lanternUses: 0,
@@ -477,8 +563,128 @@ export function hasHiddenFogAhead(run: SecretMarketRun): boolean {
   return run.nodes.some((n) => n.layer > run.currentLayer && !n.revealed);
 }
 
+function syncSatchelSummary(run: SecretMarketRun): void {
+  const map = new Map<string, number>();
+  for (const it of run.satchelItems) {
+    map.set(it.defId, (map.get(it.defId) ?? 0) + 1);
+  }
+  run.satchel = [...map.entries()].map(([defId, qty]) => ({ defId, qty }));
+}
+
+function buildSatchelOccupancy(
+  items: readonly SecretSatchelPlacement[],
+  ignoreUid?: string,
+): Set<string> {
+  const occ = new Set<string>();
+  for (const it of items) {
+    if (it.uid === ignoreUid) continue;
+    const { w, h } = footprint(getItem(it.defId), it.rot);
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        occ.add(`${it.x + dx},${it.y + dy}`);
+      }
+    }
+  }
+  return occ;
+}
+
+export function canPlaceInSecretSatchel(
+  cols: number,
+  rows: number,
+  items: readonly SecretSatchelPlacement[],
+  defId: string,
+  x: number,
+  y: number,
+  rot: 0 | 1,
+  ignoreUid?: string,
+): boolean {
+  const { w, h } = footprint(getItem(defId), rot);
+  if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
+  const occ = buildSatchelOccupancy(items, ignoreUid);
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      if (occ.has(`${x + dx},${y + dy}`)) return false;
+    }
+  }
+  return true;
+}
+
+function findSatchelSpot(
+  cols: number,
+  rows: number,
+  items: readonly SecretSatchelPlacement[],
+  defId: string,
+): { x: number; y: number; rot: 0 | 1 } | null {
+  const def = getItem(defId);
+  const rots: Array<0 | 1> = def.w === def.h ? [0] : [0, 1];
+  for (const rot of rots) {
+    const { w, h } = footprint(def, rot);
+    for (let y = 0; y <= rows - h; y++) {
+      for (let x = 0; x <= cols - w; x++) {
+        if (canPlaceInSecretSatchel(cols, rows, items, defId, x, y, rot)) {
+          return { x, y, rot };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function repackSatchelPlacements(
+  cols: number,
+  rows: number,
+  entries: ReadonlyArray<{ uid: string; defId: string }>,
+): SecretSatchelPlacement[] | null {
+  const sorted = [...entries].sort((a, b) => itemArea(b.defId) - itemArea(a.defId));
+  const placed: SecretSatchelPlacement[] = [];
+  for (const e of sorted) {
+    const spot = findSatchelSpot(cols, rows, placed, e.defId);
+    if (!spot) return null;
+    placed.push({ uid: e.uid, defId: e.defId, x: spot.x, y: spot.y, rot: spot.rot });
+  }
+  return placed;
+}
+
+export function secretSatchelUsedCells(run: SecretMarketRun): number {
+  return run.satchelItems.reduce((sum, it) => sum + itemArea(it.defId), 0);
+}
+
+export function secretSatchelTotalCells(run: SecretMarketRun): number {
+  return run.satchelCols * run.satchelRows;
+}
+
+/** 兼容旧调用：返回已占用格数。 */
 export function satchelUsedUnits(run: SecretMarketRun): number {
-  return run.satchel.reduce((sum, entry) => sum + entry.qty, 0);
+  return secretSatchelUsedCells(run);
+}
+
+export function discardSecretSatchelItem(run: SecretMarketRun, uid: string): boolean {
+  const idx = run.satchelItems.findIndex((it) => it.uid === uid);
+  if (idx < 0) return false;
+  run.satchelItems.splice(idx, 1);
+  syncSatchelSummary(run);
+  return true;
+}
+
+export function repackSecretSatchelInPlace(run: SecretMarketRun): boolean {
+  const packed = repackSatchelPlacements(
+    run.satchelCols,
+    run.satchelRows,
+    run.satchelItems.map((it) => ({ uid: it.uid, defId: it.defId })),
+  );
+  if (!packed) return false;
+  run.satchelItems = packed;
+  syncSatchelSummary(run);
+  return true;
+}
+
+function overflowCoinsForItem(defId: string): number {
+  const tier = itemVisualTier(defId);
+  if (tier === 'mythic' || tier === 'god') return 8;
+  if (tier === 'legendary') return 6;
+  if (tier === 'epic') return 4;
+  if (tier === 'rare') return 3;
+  return 2;
 }
 
 export function addRewardsToSecretRun(
@@ -490,7 +696,7 @@ export function addRewardsToSecretRun(
     mergeScore?: number;
     diceCoins?: number;
   },
-): { addedFoods: number; overflowCoins: number } {
+): { addedFoods: number; overflowFoods: number; overflowCoins: number; placedList: Array<{ defId: string; qty: number }> } {
   if (payload.coins && payload.coins > 0) {
     run.earnedCoins += Math.floor(payload.coins);
   }
@@ -505,31 +711,62 @@ export function addRewardsToSecretRun(
   }
 
   let addedFoods = 0;
+  let overflowFoods = 0;
   let overflowCoins = 0;
+  const placedMap = new Map<string, number>();
+
   if (payload.foods?.length) {
     for (const f of payload.foods) {
       const qty = Math.max(0, Math.floor(f.qty));
       for (let i = 0; i < qty; i++) {
-        if (satchelUsedUnits(run) < run.satchelCap) {
-          const hit = run.satchel.find((e) => e.defId === f.defId);
-          if (hit) hit.qty += 1;
-          else run.satchel.push({ defId: f.defId, qty: 1 });
+        const uid = `sb_${run.satchelNextUid++}`;
+        const direct = findSatchelSpot(run.satchelCols, run.satchelRows, run.satchelItems, f.defId);
+        if (direct) {
+          run.satchelItems.push({ uid, defId: f.defId, x: direct.x, y: direct.y, rot: direct.rot });
           addedFoods += 1;
+          placedMap.set(f.defId, (placedMap.get(f.defId) ?? 0) + 1);
+          continue;
+        }
+        // 碎片空位时自动重排腾挪，尽量装下新货
+        const repacked = secretSatchelUsedCells(run) + itemArea(f.defId) <= secretSatchelTotalCells(run)
+          ? repackSatchelPlacements(run.satchelCols, run.satchelRows, [
+            ...run.satchelItems.map((it) => ({ uid: it.uid, defId: it.defId })),
+            { uid, defId: f.defId },
+          ])
+          : null;
+        if (repacked) {
+          run.satchelItems = repacked;
+          addedFoods += 1;
+          placedMap.set(f.defId, (placedMap.get(f.defId) ?? 0) + 1);
         } else {
-          overflowCoins += SECRET_OVERFLOW_COIN_EACH;
-          run.earnedCoins += SECRET_OVERFLOW_COIN_EACH;
+          const bonus = overflowCoinsForItem(f.defId);
+          overflowFoods += 1;
+          overflowCoins += bonus;
+          run.earnedCoins += bonus;
         }
       }
     }
+    syncSatchelSummary(run);
   }
-  return { addedFoods, overflowCoins };
+  return {
+    addedFoods,
+    overflowFoods,
+    overflowCoins,
+    placedList: [...placedMap.entries()].map(([defId, qty]) => ({ defId, qty })),
+  };
 }
 
-// ── 强随机节点事件生成器（克制掉率，保留惊喜与扑空张力） ──────────────────────
+// ── 强随机节点事件生成器（混入常规菜场食材，珍品/极品有真实概率惊喜，绝不泛滥） ────
 
-const REGULAR_GOOD_FOODS = ['mushroom', 'wood_ear', 'shrimp', 'ribs', 'pork_belly', 'yellowfish', 'clam', 'yam'] as const;
+const REGULAR_COMMON_FOODS = [
+  'bokchoy', 'potato', 'tomato', 'carrot', 'scallion', 'cucumber',
+  'egg', 'tofu', 'pork', 'smallfish', 'onion', 'pepper', 'garlic', 'ginger',
+] as const;
+const REGULAR_RARE_FOODS = ['mushroom', 'wood_ear', 'clam', 'yam', 'chicken_leg', 'oyster', 'lotus', 'broccoli'] as const;
+const REGULAR_EPIC_FOODS = ['shrimp', 'ribs', 'pork_belly', 'yellowfish', 'beef', 'seabass'] as const;
 const REGULAR_TOP_FOODS = ['matsutake', 'crab', 'dried_scallop', 'bamboo_shoot', 'squid'] as const;
-const REGULAR_COMMON_FOODS = ['garlic', 'ginger', 'mushroom', 'egg', 'tofu'] as const;
+const SECRET_PURPLE_FOODS = ['morel', 'abalone', 'truffle', 'sea_cucumber'] as const;
+const SECRET_MYTHIC_FOODS = ['wagyu', 'lobster'] as const;
 
 export interface SecretBasketPrize {
   kind: 'secret_food' | 'regular_food' | 'dud';
@@ -543,25 +780,32 @@ export interface SecretStallBoard {
   extraCostGold: number;
 }
 
-/** 盲盖山珍篓：1 只大吉（32% 秘境稀货 / 68% 常规顶配山珍）+ 1 只常规鲜货 + 1 只受潮空篓（扑空）。 */
+/** 盲盖山珍篓：1 只精选好货（4% 极品 / 22% 秘境珍品 / 34% 常规上品 / 40% 常规良品）+ 1 只普通菜场鲜货 + 1 只受潮空篓。 */
 export function rollSecretStallBoard(run: SecretMarketRun, nodeId: string): SecretStallBoard {
   const rng = mulberry32((run.seed ^ hashStr(nodeId, 0x57A12)) >>> 0);
-  const hitSecret = rng() < 0.32;
-  const topPrize: SecretBasketPrize = hitSecret
-    ? (() => {
-      const fid = rngPick(rng, ['morel', 'abalone', 'morel', 'abalone', 'truffle', 'sea_cucumber']);
-      return { kind: 'secret_food', defId: fid, label: `秘境珍味·${getItem(fid).name}` };
-    })()
-    : (() => {
-      const fid = rngPick(rng, [...REGULAR_TOP_FOODS]);
-      return { kind: 'regular_food', defId: fid, label: `山海好货·${getItem(fid).name}` };
-    })();
+  const r = rng();
+  let topPrize: SecretBasketPrize;
+  if (r < 0.04) {
+    const fid = rngPick(rng, [...SECRET_MYTHIC_FOODS]);
+    topPrize = { kind: 'secret_food', defId: fid, label: `秘境极品·${getItem(fid).name}` };
+  } else if (r < 0.26) {
+    const fid = rngPick(rng, [...SECRET_PURPLE_FOODS]);
+    topPrize = { kind: 'secret_food', defId: fid, label: `秘境珍品·${getItem(fid).name}` };
+  } else if (r < 0.60) {
+    const fid = rngPick(rng, [...REGULAR_EPIC_FOODS]);
+    topPrize = { kind: 'regular_food', defId: fid, label: `山海好货·${getItem(fid).name}` };
+  } else {
+    const fid = rngPick(rng, [...REGULAR_RARE_FOODS]);
+    topPrize = { kind: 'regular_food', defId: fid, label: `市集鲜货·${getItem(fid).name}` };
+  }
 
-  const midFid = rngPick(rng, [...REGULAR_GOOD_FOODS]);
+  const midFid = rng() < 0.72
+    ? rngPick(rng, [...REGULAR_COMMON_FOODS])
+    : rngPick(rng, [...REGULAR_RARE_FOODS]);
   const midPrize: SecretBasketPrize = {
     kind: 'regular_food',
     defId: midFid,
-    label: `市集鲜货·${getItem(midFid).name}`,
+    label: `寻常菜品·${getItem(midFid).name}`,
   };
   const dudPrize: SecretBasketPrize = {
     kind: 'dud',
@@ -589,24 +833,32 @@ export interface BlackMerchantDeal {
 }
 
 const BLACK_MARKET_DIRECT_COST: Record<string, number> = {
-  morel: 680,
-  abalone: 780,
+  matsutake: 520,
+  crab: 560,
+  dried_scallop: 540,
+  morel: 740,
+  abalone: 820,
   truffle: 980,
-  sea_cucumber: 1020,
-  wagyu: 1120,
-  lobster: 1220,
+  sea_cucumber: 1080,
+  wagyu: 1380,
+  lobster: 1520,
 };
 
-/** 古集黑市商：绝不白送！1 件高价秘境稀货直拍 + 1 件 320 金迷雾赌袋（高风险博传说）。 */
+/** 古集黑市商：绝不白送！1 件暗标直拍（55% 秘境珍品 / 15% 极品 / 30% 常规珍品）+ 1 件 320 金迷雾赌袋。 */
 export function rollBlackMerchantDeals(run: SecretMarketRun, nodeId: string): BlackMerchantDeal[] {
   const rng = mulberry32((run.seed ^ hashStr(nodeId, 0xB1AC5)) >>> 0);
-  const fid = rngPick(rng, [...SECRET_ITEM_LIST]);
+  const r = rng();
+  const fid = r < 0.15
+    ? rngPick(rng, [...SECRET_MYTHIC_FOODS])
+    : r < 0.70
+      ? rngPick(rng, [...SECRET_PURPLE_FOODS])
+      : rngPick(rng, ['matsutake', 'crab', 'dried_scallop']);
   return [
     {
       id: `${nodeId}_direct`,
       kind: 'direct_secret',
       label: `暗标直收·${getItem(fid).name} ×1`,
-      desc: '低于城内暗标铺挂牌价，买定离手',
+      desc: '买定离手，品质越稀占格越大',
       costGold: BLACK_MARKET_DIRECT_COST[fid] ?? 900,
       defId: fid,
     },
@@ -614,7 +866,7 @@ export function rollBlackMerchantDeals(run: SecretMarketRun, nodeId: string): Bl
       id: `${nodeId}_gamble`,
       kind: 'mystery_gamble',
       label: '迷雾盲赌袋',
-      desc: '30% 传说秘境货 / 45% 5~9通宝 / 25% 寻常小菜',
+      desc: '20% 秘境珍极品 / 42% 通宝 / 38% 寻常小菜',
       costGold: 320,
     },
   ];
@@ -630,16 +882,22 @@ export interface MysteryGambleResult {
 export function resolveMerchantGamble(run: SecretMarketRun, nodeId: string): MysteryGambleResult {
   const rng = mulberry32((run.seed ^ hashStr(nodeId, 0x6A3B1E)) >>> 0);
   const r = rng();
-  if (r < 0.30) {
-    const fid = rngPick(rng, ['truffle', 'sea_cucumber', 'wagyu', 'lobster']);
+  if (r < 0.04) {
+    const fid = rngPick(rng, [...SECRET_MYTHIC_FOODS]);
+    return { tier: 'jackpot', defId: fid, toast: `逆天手气！盲袋开出秘境极品「${getItem(fid).name}」！` };
+  }
+  if (r < 0.20) {
+    const fid = rngPick(rng, [...SECRET_PURPLE_FOODS]);
     return { tier: 'jackpot', defId: fid, toast: `手气爆棚！盲袋摸出秘境珍品「${getItem(fid).name}」！` };
   }
-  if (r < 0.75) {
+  if (r < 0.62) {
     const coins = 5 + Math.floor(rng() * 5);
     return { tier: 'coins', coins, toast: `盲袋摇出 ${coins} 枚古集通宝！` };
   }
-  const fid = rngPick(rng, [...REGULAR_COMMON_FOODS]);
-  return { tier: 'bust', defId: fid, toast: `哎呀看走眼了，袋里只是寻常${getItem(fid).name}…` };
+  const fid = rng() < 0.72
+    ? rngPick(rng, [...REGULAR_COMMON_FOODS])
+    : rngPick(rng, [...REGULAR_RARE_FOODS]);
+  return { tier: 'bust', defId: fid, toast: `看走眼了，袋里只是寻常${getItem(fid).name}…` };
 }
 
 export interface ShrineFortuneResult {
@@ -651,7 +909,7 @@ export interface ShrineFortuneResult {
   defId?: string;
 }
 
-/** 晨雾签筒亭随机抽签（上上签 18% / 中吉签 47% / 雾迷下签 35%）；看广告可重摇必中上上签。 */
+/** 晨雾签筒亭随机抽签（上上签 15% / 中吉签 50% / 雾迷下签 35%）；上上签 40% 秘境珍品 / 60% 常规上品。 */
 export function rollShrineFortune(
   run: SecretMarketRun,
   nodeId: string,
@@ -659,8 +917,10 @@ export function rollShrineFortune(
 ): ShrineFortuneResult {
   const rng = mulberry32((run.seed ^ hashStr(nodeId, forcedGreat ? 0x9999 : 0x541E1)) >>> 0);
   const r = forcedGreat ? 0.05 : rng();
-  if (r < 0.18) {
-    const fid = rngPick(rng, ['morel', 'abalone']);
+  if (r < 0.15) {
+    const fid = rng() < 0.40
+      ? rngPick(rng, ['morel', 'abalone'])
+      : rngPick(rng, [...REGULAR_EPIC_FOODS]);
     return {
       grade: 'great',
       title: '上上签 · 雾散得珍',
@@ -696,11 +956,11 @@ export interface MistDetourOutcome {
   defId?: string;
 }
 
-/** 迷雾深巷（未知岔路）：52% 扑空迷路 / 34% 捡到常规鲜货 / 14% 意外小横财。 */
+/** 迷雾深巷（未知岔路）：48% 扑空迷路 / 42% 捡到普通~良品菜场鲜货 / 10% 意外小横财。 */
 export function rollMistDetourOutcome(run: SecretMarketRun, nodeId: string): MistDetourOutcome {
   const rng = mulberry32((run.seed ^ hashStr(nodeId, 0xDE7008)) >>> 0);
   const r = rng();
-  if (r < 0.52) {
+  if (r < 0.48) {
     return {
       kind: 'empty',
       title: '空雾迷途',
@@ -708,17 +968,19 @@ export function rollMistDetourOutcome(run: SecretMarketRun, nodeId: string): Mis
       coins: 0,
     };
   }
-  if (r < 0.86) {
-    const fid = rngPick(rng, [...REGULAR_GOOD_FOODS]);
+  if (r < 0.90) {
+    const fid = rng() < 0.65
+      ? rngPick(rng, [...REGULAR_COMMON_FOODS])
+      : rngPick(rng, [...REGULAR_RARE_FOODS]);
     return {
       kind: 'regular_food',
       title: '雾中拾遗',
-      desc: `路边遗落着一份新鲜${getItem(fid).name}，顺手收进袋中。`,
+      desc: `路边遗落着一份新鲜${getItem(fid).name}，顺手收进行囊。`,
       coins: 0,
       defId: fid,
     };
   }
-  if (rng() < 0.5) {
+  if (rng() < 0.65) {
     return {
       kind: 'lucky',
       title: '暗巷钱袋',
@@ -741,7 +1003,7 @@ export interface VaultChestDrop {
   recipeId?: RecipeId;
 }
 
-/** 终点御膳暗库单箱掉落：3~5 通宝 + 1 件珍宝（32% 秘境上品 / 47% 常规顶配 / 16% 秘境珍品 / 5% 御膳谱）。 */
+/** 终点御膳暗库单箱掉落：3~5 通宝 + 1 件战利品（5% 御膳谱 / 10% 秘境极品 / 24% 秘境珍品 / 31% 常规上品~珍品 / 30% 常规普通~良品）。 */
 export function rollSecretVaultChest(
   run: SecretMarketRun,
   nodeId: string,
@@ -756,15 +1018,23 @@ export function rollSecretVaultChest(
   if (r < 0.05 && missing.length > 0) {
     return { coins, recipeId: rngPick(rng, missing) };
   }
-  if (r < 0.21) {
-    const fid = rngPick(rng, ['truffle', 'sea_cucumber', 'wagyu', 'lobster']);
+  if (r < 0.15) {
+    const fid = rngPick(rng, [...SECRET_MYTHIC_FOODS]);
     return { coins, food: { defId: fid, qty: 1, isSecret: true } };
   }
-  if (r < 0.53) {
-    const fid = rngPick(rng, ['morel', 'abalone']);
+  if (r < 0.39) {
+    const fid = rngPick(rng, [...SECRET_PURPLE_FOODS]);
     return { coins, food: { defId: fid, qty: 1, isSecret: true } };
   }
-  const fid = rngPick(rng, [...REGULAR_TOP_FOODS]);
+  if (r < 0.70) {
+    const fid = rng() < 0.45
+      ? rngPick(rng, [...REGULAR_TOP_FOODS])
+      : rngPick(rng, [...REGULAR_EPIC_FOODS]);
+    return { coins, food: { defId: fid, qty: 1, isSecret: false } };
+  }
+  const fid = rng() < 0.55
+    ? rngPick(rng, [...REGULAR_COMMON_FOODS])
+    : rngPick(rng, [...REGULAR_RARE_FOODS]);
   return { coins, food: { defId: fid, qty: 1, isSecret: false } };
 }
 

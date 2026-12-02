@@ -108,7 +108,7 @@ export function drawRarityFrame(
   opts: { radius?: number; thick?: boolean } = {},
 ): void {
   const r = opts.radius ?? 11;
-  const accent = rarity === 'god'
+  const accent = rarity === 'god' || rarity === 'mythic'
     ? 0xEE8C18
     : rarity === 'legendary'
       ? 0x9442E0

@@ -9,6 +9,7 @@ import {
   eligibleMasteryScrollRecipes,
   getItem,
   isRecipeUnlocked,
+  itemVisualTier,
   recipeById,
   recipeMasteryNeeds,
   recipeTotalCooked,
@@ -47,13 +48,13 @@ import {
   drawSceneWall,
   drawStretchSheet,
   makeDishDisplay,
-  makePlateItem,
   makeRaritySeal,
   makeSceneRoot,
   makeSealStamp,
   sceneArtPaths,
   sceneSprite,
 } from './scenePanel';
+import { makeSecretFoodDisplay } from './secretLootUi';
 
 type ShopTab = 'gold' | 'coin';
 
@@ -374,16 +375,15 @@ export class SecretShopPanel {
     const iconCx = x + 64;
     const iconCy = y + h / 2;
     if (offer.kind === 'secret_food' && offer.defId) {
-      const item = getItem(offer.defId);
-      const plate = makePlateItem({
-        iconPath: resolveItemAssetPath(offer.defId),
-        plateW: 102,
+      const disp = makeSecretFoodDisplay({
+        defId: offer.defId,
+        size: 102,
         qty: offer.qty,
         dim: offer.purchased,
-        rarity: resolveRarityTier(item.rarity),
+        showSeal: true,
       });
-      plate.position.set(iconCx, iconCy + 6);
-      scene.addChild(plate);
+      disp.position.set(iconCx, iconCy + 2);
+      scene.addChild(disp);
     } else {
       const iconPath = offer.kind === 'mastery_scroll'
         ? SHOP_ART.scroll
@@ -414,10 +414,12 @@ export class SecretShopPanel {
     scene.addChild(sub);
 
     if (offer.kind === 'secret_food' && offer.defId) {
-      const seal = makeRaritySeal(resolveRarityTier(getItem(offer.defId).rarity), 36, -0.08);
+      const item = getItem(offer.defId);
+      const tier = itemVisualTier(offer.defId);
+      const seal = makeRaritySeal(tier, 36, -0.08);
       seal.position.set(tx + 20, y + 114);
       scene.addChild(seal);
-      const hint = makeText('caption', '秘境限定食材', SCENE_INK.muted, { size: 19 });
+      const hint = makeText('caption', `秘境限定 · 占 ${item.w}×${item.h} 格`, SCENE_INK.muted, { size: 19 });
       hint.anchor.set(0, 0.5);
       hint.position.set(tx + 46, y + 114);
       scene.addChild(hint);
@@ -560,15 +562,14 @@ export class SecretShopPanel {
       disp.position.set(iconCx, iconCy);
       parent.addChild(disp);
     } else if (item.kind === 'secret_food' && item.defId) {
-      const def = getItem(item.defId);
-      const plate = makePlateItem({
-        iconPath: resolveItemAssetPath(item.defId),
-        plateW: 94,
+      const disp = makeSecretFoodDisplay({
+        defId: item.defId,
+        size: 96,
         qty: item.qty,
-        rarity: resolveRarityTier(def.rarity),
+        showSeal: true,
       });
-      plate.position.set(iconCx, iconCy + 6);
-      parent.addChild(plate);
+      disp.position.set(iconCx, iconCy + 2);
+      parent.addChild(disp);
     } else {
       const sp = sceneSprite(item.kind === 'mastery_scroll' ? SHOP_ART.scroll : HUD_ICON.ticket, 78, 78);
       if (sp) {

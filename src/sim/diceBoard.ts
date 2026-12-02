@@ -54,6 +54,7 @@ export const DICE_REMOTE_MAX = 3;
 export const DICE_BUY_COSTS = [500, 1000, 1800] as const;
 export const DICE_BUY_PACK = 3;
 
+const DICE_COMMON_FOODS = ['bokchoy', 'potato', 'tomato', 'carrot', 'scallion', 'egg', 'tofu', 'pork', 'smallfish'] as const;
 const DICE_REGULAR_FOODS = ['mushroom', 'wood_ear', 'shrimp', 'ribs', 'pork_belly', 'clam', 'yellowfish'] as const;
 const DICE_TOP_REGULAR = ['matsutake', 'crab', 'dried_scallop', 'squid'] as const;
 
@@ -213,7 +214,9 @@ function resolveTileLanding(state: DiceBoardState, tileIndex: number, rng: Rng):
       return { tileIndex, title: tile.name, desc: '浓雾空巷无人摆摊，两手空空…', coinsGained: 0, diceGained: 0 };
     }
     case 'market_food': {
-      const f = grantFood(rngPick(rng, [...DICE_REGULAR_FOODS]));
+      const f = grantFood(
+        rng() < 0.65 ? rngPick(rng, [...DICE_COMMON_FOODS]) : rngPick(rng, [...DICE_REGULAR_FOODS]),
+      );
       const extraC = mul > 1 ? grantCoins(1) : 0;
       return {
         tileIndex,
@@ -226,18 +229,32 @@ function resolveTileLanding(state: DiceBoardState, tileIndex: number, rng: Rng):
     }
     case 'secret_chance': {
       const c = grantCoins(1);
-      if (rng() < 0.30) {
-        const f = grantFood(rngPick(rng, ['morel', 'abalone', 'truffle', 'sea_cucumber']));
+      const p = rng();
+      if (p < 0.02) {
+        const f = grantFood(rngPick(rng, ['wagyu', 'lobster']));
         return {
           tileIndex,
           title: tile.name,
-          desc: `好手气！撞见秘境珍味 ${getItem(f.defId).name} + ${c}通宝`,
+          desc: `爆棚手气！撞见秘境极品 ${getItem(f.defId).name} + ${c}通宝`,
           coinsGained: c,
           diceGained: 0,
           foodGained: f,
         };
       }
-      const f = grantFood(rngPick(rng, [...DICE_REGULAR_FOODS]));
+      if (p < 0.16) {
+        const f = grantFood(rngPick(rng, ['morel', 'abalone', 'truffle', 'sea_cucumber']));
+        return {
+          tileIndex,
+          title: tile.name,
+          desc: `好手气！撞见秘境珍品 ${getItem(f.defId).name} + ${c}通宝`,
+          coinsGained: c,
+          diceGained: 0,
+          foodGained: f,
+        };
+      }
+      const f = grantFood(
+        p < 0.50 ? rngPick(rng, [...DICE_REGULAR_FOODS]) : rngPick(rng, [...DICE_COMMON_FOODS]),
+      );
       return {
         tileIndex,
         title: tile.name,
@@ -260,34 +277,50 @@ function resolveTileLanding(state: DiceBoardState, tileIndex: number, rng: Rng):
     }
     case 'mystery': {
       const r = rng();
-      if (r < 0.12) {
+      if (r < 0.08) {
         const f = grantFood(rngPick(rng, ['morel', 'abalone']));
         return { tileIndex, title: tile.name, desc: `雾中奇遇！喜得秘境${getItem(f.defId).name}`, coinsGained: 0, diceGained: 0, foodGained: f };
       }
-      if (r < 0.55) {
+      if (r < 0.50) {
         const c = grantCoins(2);
         return { tileIndex, title: tile.name, desc: `雾中捡到荷包，得 ${c} 枚通宝`, coinsGained: c, diceGained: 0 };
       }
-      if (r < 0.80) {
-        const f = grantFood(rngPick(rng, [...DICE_REGULAR_FOODS]));
+      if (r < 0.82) {
+        const f = grantFood(
+          rng() < 0.65 ? rngPick(rng, [...DICE_COMMON_FOODS]) : rngPick(rng, [...DICE_REGULAR_FOODS]),
+        );
         return { tileIndex, title: tile.name, desc: `路人赠你一份${getItem(f.defId).name}`, coinsGained: 0, diceGained: 0, foodGained: f };
       }
       return { tileIndex, title: tile.name, desc: '雾浓绕远路，两手空空…', coinsGained: 0, diceGained: 0 };
     }
     case 'vault': {
       const c = grantCoins(3);
-      if (rng() < 0.45) {
-        const f = grantFood(rngPick(rng, ['morel', 'abalone', 'truffle', 'sea_cucumber', 'wagyu', 'lobster']));
+      const p = rng();
+      if (p < 0.06) {
+        const f = grantFood(rngPick(rng, ['wagyu', 'lobster']));
         return {
           tileIndex,
           title: tile.name,
-          desc: `踏进古集暗库！得 ${c} 通宝 + 秘境${getItem(f.defId).name}！`,
+          desc: `踏进古集暗库！得 ${c} 通宝 + 秘境极品${getItem(f.defId).name}！`,
           coinsGained: c,
           diceGained: 0,
           foodGained: f,
         };
       }
-      const f = grantFood(rngPick(rng, [...DICE_TOP_REGULAR]));
+      if (p < 0.28) {
+        const f = grantFood(rngPick(rng, ['morel', 'abalone', 'truffle', 'sea_cucumber']));
+        return {
+          tileIndex,
+          title: tile.name,
+          desc: `踏进古集暗库！得 ${c} 通宝 + 秘境珍品${getItem(f.defId).name}！`,
+          coinsGained: c,
+          diceGained: 0,
+          foodGained: f,
+        };
+      }
+      const f = grantFood(
+        p < 0.60 ? rngPick(rng, [...DICE_TOP_REGULAR]) : rngPick(rng, [...DICE_REGULAR_FOODS]),
+      );
       return {
         tileIndex,
         title: tile.name,
@@ -299,11 +332,11 @@ function resolveTileLanding(state: DiceBoardState, tileIndex: number, rng: Rng):
     }
     case 'toll_gamble': {
       const r = rng();
-      if (r < 0.18) {
+      if (r < 0.10) {
         const f = grantFood(rngPick(rng, ['morel', 'abalone']));
         return { tileIndex, title: tile.name, desc: `茶棚讨得头彩：秘境${getItem(f.defId).name}×1！`, coinsGained: 0, diceGained: 0, foodGained: f };
       }
-      if (r < 0.65) {
+      if (r < 0.60) {
         const c = grantCoins(2);
         return { tileIndex, title: tile.name, desc: `茶棚讨得小彩：+${c} 枚通宝`, coinsGained: c, diceGained: 0 };
       }
@@ -347,9 +380,12 @@ export function rollDiceBoard(
     const mul = state.doubleStake ? 2 : 1;
     lapCoins = 3 * mul;
     state.coins += lapCoins;
-    const fid = rng() < 0.30
+    const pLap = rng();
+    const fid = pLap < 0.18
       ? rngPick(rng, ['morel', 'abalone', 'truffle', 'sea_cucumber'])
-      : rngPick(rng, [...DICE_TOP_REGULAR]);
+      : pLap < 0.50
+        ? rngPick(rng, [...DICE_REGULAR_FOODS])
+        : rngPick(rng, [...DICE_COMMON_FOODS]);
     addFood(state.foods, fid, 1);
     lapFood = { defId: fid, qty: 1 };
     state.logs.unshift(`绕完第 ${state.laps} 圈！牌坊盲箱：+${lapCoins} 通宝 & ${getItem(fid).name}`);

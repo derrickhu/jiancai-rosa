@@ -21,6 +21,7 @@ import {
   fridgeQtySum,
   getItem,
   itemRarity,
+  itemVisualTier,
   kitchenBuffLine,
   liveNeighborOrders,
   marketFoodIds,
@@ -121,8 +122,14 @@ function fridgeSlotRarity(it: FridgeItem): Rarity {
 }
 
 function fridgeSlotVisualTier(it: FridgeItem): RarityTier {
-  const base = fridgeSlotRarity(it);
-  return fridgeKind(it) === 'food' ? resolveRarityTier(base, it.quality) : base;
+  if (fridgeKind(it) === 'food') {
+    try {
+      return itemVisualTier(it.defId, it.quality);
+    } catch {
+      return resolveRarityTier(fridgeSlotRarity(it), it.quality);
+    }
+  }
+  return fridgeSlotRarity(it);
 }
 
 interface SurplusEntry {
@@ -1820,7 +1827,7 @@ export class FridgePanel extends PIXI.Container {
     // 左：选中物展示（紧贴食材/成菜边缘品质轮廓光，生鲜保留干净白瓷保鲜碟贴图，不画手绘底部小圆）
     const plateCx = left + 58;
     const plateCy = top + 108;
-    const slipTier = resolveRarityTier(view.rarity, view.quality);
+    const slipTier = fridgeSlotVisualTier(selected);
     if (view.kind === 'dish') {
       const dTex = dishTexture(view.defId);
       if (isTextureReady(dTex)) {

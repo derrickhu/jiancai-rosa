@@ -77,6 +77,16 @@ const CONTOUR_PALETTE: Record<RarityTier, ContourTierVisual> = {
     darkHalo: 0.64,
     selectedHalo: 0.76,
   },
+  mythic: {
+    core: rgb01(0xFFF8C4),
+    rim: rgb01(0xFF9814),
+    lightAlpha: 0.96,
+    darkAlpha: 1.0,
+    selectedAlpha: 1.0,
+    lightHalo: 0.56,
+    darkHalo: 0.68,
+    selectedHalo: 0.78,
+  },
   god: {
     core: rgb01(0xFFF8C4),
     rim: rgb01(0xFF9814),

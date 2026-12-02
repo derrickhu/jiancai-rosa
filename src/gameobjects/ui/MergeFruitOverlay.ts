@@ -53,10 +53,10 @@ import {
   drawInkDivider,
   drawPlaqueTitle,
   drawStretchSheet,
-  makePlateItem,
   makeSealStamp,
   sceneSprite,
 } from './scenePanel';
+import { makeSecretFoodDisplay, playSecretLootFloats } from './secretLootUi';
 
 const MERGE_BG = 'subpkg_images/special_secret_merge_bg.jpg';
 const COIN_ART = 'subpkg_images/special_secret_coin.png';
@@ -94,6 +94,7 @@ export class MergeFruitOverlay {
   private _nextIconHost: PIXI.Container | null = null;
   private _boosterWrap: PIXI.Container | null = null;
   private _modalHost = new PIXI.Container();
+  private _lootFxLayer = new PIXI.Container();
 
   private _ballNodes = new Map<number, { wrap: PIXI.Container; sp: PIXI.Sprite }>();
   private _fxs: FloatingFx[] = [];
@@ -214,9 +215,11 @@ export class MergeFruitOverlay {
     this.root.addChild(this._boosterWrap);
     this._rebuildBoosters(w - 44, boosterH, onReady);
 
-    // ── 弹窗层（濒危广告救场 / 结算面板） ──────────────────────────────────
+    // ── 弹窗层（濒危广告救场 / 结算面板） + 顶层品质收获飘字层 ──────────────
     this._modalHost = new PIXI.Container();
-    this.root.addChild(this._modalHost);
+    this._lootFxLayer = new PIXI.Container();
+    this._lootFxLayer.eventMode = 'none';
+    this.root.addChild(this._modalHost, this._lootFxLayer);
     if (this._settledSummary) {
       this._drawSettlementModal(this._settledSummary, onReady);
     } else if (this._state.pendingRevive) {
@@ -562,12 +565,6 @@ export class MergeFruitOverlay {
       if (!entry) {
         const def = MERGE_FRUIT_TIERS[b.tier] ?? MERGE_FRUIT_TIERS[0];
         const wrap = new PIXI.Container();
-        const shadow = new PIXI.Graphics();
-        shadow.beginFill(0x28180A, 0.16);
-        shadow.drawCircle(2, 4, b.radius * 0.92);
-        shadow.endFill();
-        wrap.addChild(shadow);
-
         const sp = new PIXI.Sprite(gameTexture(def.assetPath));
         sp.anchor.set(0.5);
         fitSpriteInBox(sp, b.radius * 2.16, b.radius * 2.16);
@@ -765,6 +762,9 @@ export class MergeFruitOverlay {
     this._settledSummary = settleMergeFruitRewards(this._state, unowned);
     AudioManager.play('recipe_paper');
     this._drawSettlementModal(this._settledSummary, () => {});
+    if (this._settledSummary.foods.length > 0) {
+      playSecretLootFloats(this._lootFxLayer, this._settledSummary.foods, { startYRatio: 0.56 });
+    }
   }
 
   private _drawSettlementModal(summary: MergeRewardSummary, onReady: () => void): void {
@@ -829,15 +829,18 @@ export class MergeFruitOverlay {
 
     if (summary.foods.length > 0) {
       const f = summary.foods[0];
-      const plate = makePlateItem({ iconPath: resolveItemAssetPath(f.defId), plateW: 96, qty: f.qty });
-      plate.position.set(pw / 2, 376);
-      card.addChild(plate);
-      const fname = makeText('heading', `${getItem(f.defId).name}×${f.qty}`, SCENE_INK.ink, { size: 22 });
-      fname.anchor.set(0.5, 0);
-      fname.position.set(pw / 2, 424);
-      card.addChild(fname);
+      const disp = makeSecretFoodDisplay({
+        defId: f.defId,
+        size: 132,
+        qty: f.qty,
+        showName: true,
+        showFootprint: true,
+        maxNameW: pw - 72,
+      });
+      disp.position.set(pw / 2, 370);
+      card.addChild(disp);
     } else {
-      const tip = makeText('body', '叠出雪梨/芒果以上评级可赢秘境珍稀食材，合出翠玉大西瓜必得珍品！', SCENE_INK.muted, {
+      const tip = makeText('body', '叠出高分冲击更高评级，概率赢取珍品/极品秘境食材！', SCENE_INK.muted, {
         size: 19,
         wordWrap: true,
         wordWrapWidth: pw - 84,

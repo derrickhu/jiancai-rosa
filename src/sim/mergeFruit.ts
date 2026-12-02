@@ -415,21 +415,23 @@ export function stepMergeFruit(state: MergeFruitState, rawDt: number): MergePopE
 }
 
 export function mergeRankFromScore(score: number, maxTier: number): MergeRank {
-  if (score >= 1500 || maxTier >= 8) return 'S';
-  if (score >= 820 || maxTier >= 6) return 'A';
-  if (score >= 340 || maxTier >= 4) return 'B';
+  if (score >= 3800 || maxTier >= 8) return 'S';
+  if (score >= 1800 || maxTier >= 6) return 'A';
+  if (score >= 700 || maxTier >= 4) return 'B';
   return 'C';
 }
 
-const MERGE_REGULAR_GOOD = ['mushroom', 'shrimp', 'ribs', 'pork_belly', 'yellowfish'] as const;
+const MERGE_REGULAR_COMMON = ['bokchoy', 'potato', 'tomato', 'carrot', 'scallion', 'egg', 'tofu', 'cucumber'] as const;
+const MERGE_REGULAR_RARE = ['mushroom', 'wood_ear', 'clam', 'yam', 'chicken_leg', 'apple', 'orange'] as const;
+const MERGE_REGULAR_EPIC = ['shrimp', 'ribs', 'pork_belly', 'yellowfish', 'pear', 'mango'] as const;
 const MERGE_REGULAR_TOP = ['matsutake', 'crab', 'dried_scallop', 'squid'] as const;
 
 /**
- * 克制收敛奖励曲线：
- * - C 级（随便玩）：2~3 通宝，不保底秘境稀货（20% 出常规鲜货）
- * - B 级（合出苹果/雪梨）：5~6 通宝，28% 秘境上品（羊肚菌/鲍鱼），否则常规好货
- * - A 级（合出芒果/椰子）：9~11 通宝，62% 秘境稀货（含黑松露/海参），否则常规顶配
- * - S 级（合出翠玉大西瓜！）：15~18 通宝 + 必得 1 份珍稀秘境食材 + 10% 概率直出御膳谱！
+ * 克制收敛奖励曲线（混入普通菜场食材，秘境珍/极品凭高评级概率搏出）：
+ * - C 级（新手/早退）：2~3 通宝 + 40% 普通菜场家常菜
+ * - B 级（苹果/雪梨）：5~6 通宝 + 70% 普通~良品常规菜 / 18% 上品 / 12% 秘境珍品
+ * - A 级（芒果/椰子）：9~11 通宝 + 62% 常规良品~上品 / 12% 常规珍品 / 22% 秘境珍品 / 4% 秘境极品
+ * - S 级（合出翠玉大西瓜或 3800+）：14~18 通宝 + 24% 常规上品 / 16% 常规珍品 / 42% 秘境珍品 / 18% 秘境极品 + 8% 御膳谱
  */
 export function settleMergeFruitRewards(
   state: MergeFruitState,
@@ -450,20 +452,31 @@ export function settleMergeFruitRewards(
   };
 
   if (rank === 'C') {
-    coins = 2 + Math.min(1, Math.floor(state.score / 150));
-    if (r() < 0.20) pushFood(rngPick(r, [...MERGE_REGULAR_GOOD]));
+    coins = 2 + Math.min(1, Math.floor(state.score / 220));
+    if (r() < 0.40) pushFood(rngPick(r, [...MERGE_REGULAR_COMMON]));
   } else if (rank === 'B') {
-    coins = 5 + Math.min(1, Math.floor((state.score - 340) / 240));
-    if (r() < 0.28) pushFood(rngPick(r, ['morel', 'abalone']));
-    else pushFood(rngPick(r, [...MERGE_REGULAR_GOOD]));
+    coins = 5 + Math.min(1, Math.floor((state.score - 700) / 360));
+    const p = r();
+    if (p < 0.12) pushFood(rngPick(r, ['morel', 'abalone']));
+    else if (p < 0.30) pushFood(rngPick(r, [...MERGE_REGULAR_EPIC]));
+    else if (p < 0.65) pushFood(rngPick(r, [...MERGE_REGULAR_RARE]));
+    else pushFood(rngPick(r, [...MERGE_REGULAR_COMMON]));
   } else if (rank === 'A') {
-    coins = 9 + Math.min(2, Math.floor((state.score - 820) / 220));
-    if (r() < 0.62) pushFood(rngPick(r, ['morel', 'abalone', 'truffle', 'sea_cucumber']));
-    else pushFood(rngPick(r, [...MERGE_REGULAR_TOP]));
+    coins = 9 + Math.min(2, Math.floor((state.score - 1800) / 500));
+    const p = r();
+    if (p < 0.04) pushFood(rngPick(r, ['wagyu', 'lobster']));
+    else if (p < 0.26) pushFood(rngPick(r, ['morel', 'abalone', 'truffle', 'sea_cucumber']));
+    else if (p < 0.38) pushFood(rngPick(r, [...MERGE_REGULAR_TOP]));
+    else if (p < 0.70) pushFood(rngPick(r, [...MERGE_REGULAR_EPIC]));
+    else pushFood(rngPick(r, [...MERGE_REGULAR_RARE]));
   } else {
-    coins = 15 + Math.min(4, Math.floor((state.score - 1500) / 280)) + state.jadeMelonsHarvested * 3;
-    pushFood(rngPick(r, ['truffle', 'sea_cucumber', 'wagyu', 'lobster']));
-    if (unownedRecipes.length > 0 && r() < 0.10) {
+    coins = 14 + Math.min(4, Math.floor((state.score - 3800) / 500)) + state.jadeMelonsHarvested * 3;
+    const p = r();
+    if (p < 0.18) pushFood(rngPick(r, ['wagyu', 'lobster']));
+    else if (p < 0.60) pushFood(rngPick(r, ['morel', 'abalone', 'truffle', 'sea_cucumber']));
+    else if (p < 0.76) pushFood(rngPick(r, [...MERGE_REGULAR_TOP]));
+    else pushFood(rngPick(r, [...MERGE_REGULAR_EPIC]));
+    if (unownedRecipes.length > 0 && r() < 0.08) {
       bonusRecipe = rngPick(r, [...unownedRecipes]);
     }
   }

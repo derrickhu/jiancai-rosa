@@ -1,5 +1,5 @@
 import type { MarketId } from './destinations';
-import type { Rarity } from './rarity';
+import { resolveRarityTier, type Rarity, type RarityTier } from './rarity';
 import { rngPick, rngWeighted, type Rng } from './rng';
 
 export type Zone = 'dry' | 'wet';
@@ -15,6 +15,8 @@ export interface ItemDef {
   zone: Zone;
   /** 普通白 / 良品绿 / 上品蓝 / 珍品紫。它同时决定单价、掉率和格子边框。 */
   rarity: Rarity;
+  /** 严控稀缺的鎏金「极品」阶位（仅限镇阁双皇等极少数顶级食材）。 */
+  mythic?: boolean;
   live?: boolean;
   fragile?: boolean;
   squeezable?: boolean;
@@ -189,13 +191,13 @@ const SPECS: ItemSpec[] = [
   { id: 'pickled_greens', name: '老坛酸菜', w: 1, h: 2, zone: 'dry', rarity: 'epic', vegetable: true, stalls: ['leaf'], color: 0xC8A038, blurb: '琥珀老卤慢浸出来的金黄酸菜，一揭坛盖整条巷子都在咽口水。', blurbRotten: '起了白花，酸香变成了闷味。' },
   { id: 'pickled_chili', name: '红油剁椒', w: 1, h: 1, zone: 'dry', rarity: 'epic', stalls: ['egg'], color: 0xD23828, blurb: '鲜椒切碎封进坛里，蒜香混着红亮辣意，专治一切腥气。', blurbRotten: '油面发暗，鲜辣气泄光了。' },
 
-  // ── 晨雾秘境·古集珍稀食材（不进常规菜场，仅秘境探索/小游戏/古集暗标铺产出） ──
-  { id: 'morel', name: '羊肚菌', w: 1, h: 2, zone: 'dry', rarity: 'epic', vegetable: true, stalls: ['egg'], prices: { common: 36 }, color: 0x8A623A, blurb: '晨雾深处的菌中珍品，蜂窝褶子里全藏着山林香气。', blurbRotten: '伞帽发软发黏，山菌鲜香全散了。' },
-  { id: 'abalone', name: '鲜鲍鱼', w: 1, h: 1, zone: 'wet', rarity: 'epic', stalls: ['fish'], prices: { common: 44 }, color: 0x4A7A6A, blurb: '翡翠壳里卧着厚实鲍肉，红烧慢焖最见真功夫。', blurbRotten: '肉缩边黑，只剩一股腥气。' },
-  { id: 'truffle', name: '黑松露', w: 1, h: 1, zone: 'dry', rarity: 'legendary', vegetable: true, stalls: ['egg'], prices: { common: 56 }, color: 0x3A2E28, blurb: '古集暗标里的黑金疙瘩，削一薄片就能压住满桌荤香。', blurbRotten: '干裂无香，连最挑嘴的灶神都摇头。' },
-  { id: 'sea_cucumber', name: '海参', w: 1, h: 2, zone: 'wet', rarity: 'legendary', stalls: ['fish'], prices: { common: 60 }, color: 0x2F4640, blurb: '刺尖饱满的秘境黑参，葱油一烧便软糯挂汁。', blurbRotten: '化成了软泥，神仙也救不回来。' },
-  { id: 'wagyu', name: '雪花和牛', w: 2, h: 2, zone: 'dry', rarity: 'legendary', stalls: ['meat'], prices: { common: 68 }, color: 0xB83834, blurb: '大理石雪花纹密得像画上去的，配黑松露大火一煎满屋生香。', blurbRotten: '油花发黄发灰，白瞎了这块好肉。' },
-  { id: 'lobster', name: '锦绣龙虾', w: 2, h: 2, zone: 'wet', rarity: 'legendary', live: true, stalls: ['fish'], prices: { common: 76 }, color: 0xC83A22, blurb: '绯红甲壳像披着锦缎，蒜蓉开背往蒸笼一送就是头牌。', blurbRotten: '须断尾软，绯红甲也暗成了灰。' },
+  // ── 晨雾秘境·古集珍稀食材（不进常规菜场，高品质占格更大：珍品紫 4~6 格 / 极品金 6 格） ──
+  { id: 'morel', name: '羊肚菌', w: 2, h: 2, zone: 'dry', rarity: 'legendary', vegetable: true, stalls: ['egg'], prices: { common: 36 }, color: 0x8A623A, blurb: '晨雾深处的菌中珍品，蜂窝褶子里全藏着山林香气。', blurbRotten: '伞帽发软发黏，山菌鲜香全散了。' },
+  { id: 'abalone', name: '鲜鲍鱼', w: 2, h: 2, zone: 'wet', rarity: 'legendary', stalls: ['fish'], prices: { common: 44 }, color: 0x4A7A6A, blurb: '翡翠壳里卧着厚实鲍肉，红烧慢焖最见真功夫。', blurbRotten: '肉缩边黑，只剩一股腥气。' },
+  { id: 'truffle', name: '黑松露', w: 2, h: 2, zone: 'dry', rarity: 'legendary', vegetable: true, stalls: ['egg'], prices: { common: 56 }, color: 0x3A2E28, blurb: '古集暗标里的黑金疙瘩，削一薄片就能压住满桌荤香。', blurbRotten: '干裂无香，连最挑嘴的灶神都摇头。' },
+  { id: 'sea_cucumber', name: '海参', w: 2, h: 3, zone: 'wet', rarity: 'legendary', stalls: ['fish'], prices: { common: 60 }, color: 0x2F4640, blurb: '刺尖饱满的秘境黑参，葱油一烧便软糯挂汁。', blurbRotten: '化成了软泥，神仙也救不回来。' },
+  { id: 'wagyu', name: '雪花和牛', w: 3, h: 2, zone: 'dry', rarity: 'legendary', mythic: true, stalls: ['meat'], prices: { common: 68 }, color: 0xB83834, blurb: '大理石雪花纹密得像画上去的，配黑松露大火一煎满屋生香。', blurbRotten: '油花发黄发灰，白瞎了这块好肉。' },
+  { id: 'lobster', name: '锦绣龙虾', w: 3, h: 2, zone: 'wet', rarity: 'legendary', mythic: true, live: true, stalls: ['fish'], prices: { common: 76 }, color: 0xC83A22, blurb: '绯红甲壳像披着锦缎，蒜蓉开背往蒸笼一送就是头牌。', blurbRotten: '须断尾软，绯红甲也暗成了灰。' },
 ];
 
 export const PICKLE_ITEM_IDS: ReadonlySet<string> = new Set([
@@ -247,6 +249,11 @@ export function getItem(id: string): ItemDef {
 
 export function itemRarity(id: string): Rarity {
   return getItem(id).rarity;
+}
+
+export function itemVisualTier(id: string, quality?: Quality): RarityTier {
+  const def = getItem(id);
+  return resolveRarityTier(def.rarity, quality, def.mythic);
 }
 
 export function itemsForStall(stall: StallId): ItemDef[] {
