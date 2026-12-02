@@ -127,6 +127,26 @@ import {
   type SecretMarketRun,
   type SecretRunSettlement,
 } from '@/sim/secretMarket';
+import {
+  addHomeCoins as simAddHomeCoins,
+  addHomePlacement as simAddHomePlacement,
+  buyDailyHomeFurn as simBuyDailyHomeFurn,
+  clearHomeRoomPlacements as simClearHomeRoomPlacements,
+  ensureHomeState as simEnsureHomeState,
+  exchangeGoldForHomeCoins as simExchangeGoldForHomeCoins,
+  markHomeShopSeen as simMarkHomeShopSeen,
+  markHomeVisited as simMarkHomeVisited,
+  refreshDailyHomeShopByAd as simRefreshDailyHomeShopByAd,
+  removeHomePlacement as simRemoveHomePlacement,
+  rotateHomePlacement as simRotateHomePlacement,
+  setHomeTimeMode as simSetHomeTimeMode,
+  switchHomeHouse as simSwitchHomeHouse,
+  toggleHomePlacementInteraction as simToggleHomePlacementInteraction,
+  updateHomePlacement as simUpdateHomePlacement,
+  type HomePlacement,
+  type HomeTimeMode,
+} from '@/sim/home';
+import { getHomeFurn } from '@/sim/homeCatalog';
 import { canUseDailyAd, markDailyAdUsed, type DailyAdLimitKey } from '@/sim/kitchen';
 
 export interface CookLevelUp {
@@ -1375,6 +1395,151 @@ class KitchenManagerClass {
     }
     if (res.toast) Platform.showToast(res.toast, 'success');
     return res;
+  }
+
+  // ── 烟火家园（橡树小屋自由装修 / 暖居币 / 每日 3 件家居铺） ──────────────
+
+  ensureHome(): void {
+    const next = simEnsureHomeState(this.save);
+    if (next === this.save) return;
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeMarkVisited(): void {
+    const next = simMarkHomeVisited(this.save);
+    if (next === this.save) return;
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeMarkShopSeen(): void {
+    const next = simMarkHomeShopSeen(this.save);
+    if (next === this.save) return;
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeExchangeGold(): boolean {
+    const res = simExchangeGoldForHomeCoins(this.save);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return false;
+    }
+    AudioManager.play('coin_gain');
+    SaveManager.replace(res.save);
+    this.emit();
+    Platform.showToast(`兑换成功！获得 ${res.coinsGained} 暖居币`, 'success');
+    return true;
+  }
+
+  homeAddCoins(amount: number): void {
+    const next = simAddHomeCoins(this.save, amount);
+    if (next === this.save) return;
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeBuyDailyFurn(slotIndex: number): boolean {
+    const res = simBuyDailyHomeFurn(this.save, slotIndex);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return false;
+    }
+    AudioManager.play('recipe_paper');
+    SaveManager.replace(res.save);
+    this.emit();
+    const name = res.furnId ? (getHomeFurn(res.furnId)?.name ?? '家具') : '家具';
+    Platform.showToast(`已购入「${name}」（仓库共 ${res.newOwnedCount} 件）`, 'success');
+    return true;
+  }
+
+  homeRefreshShopByAd(): boolean {
+    const res = simRefreshDailyHomeShopByAd(this.save);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return false;
+    }
+    AudioManager.play('event_pop');
+    SaveManager.replace(res.save);
+    this.emit();
+    Platform.showToast('已免费换上 3 件新家具！', 'success');
+    return true;
+  }
+
+  homeAddPlacement(furnId: string, pos?: { x: number; y: number }): HomePlacement | null {
+    const res = simAddHomePlacement(this.save, furnId, pos);
+    if (res.error || !res.placement) {
+      if (res.error) Platform.showToast(res.error);
+      return null;
+    }
+    SaveManager.replace(res.save);
+    this.emit();
+    return res.placement;
+  }
+
+  homeUpdatePlacement(
+    instanceId: string,
+    patch: Partial<Pick<HomePlacement, 'x' | 'y' | 'scale' | 'flipped' | 'facing' | 'interactionState' | 'zLayer'>>,
+    silentEmit = false,
+  ): void {
+    const next = simUpdateHomePlacement(this.save, instanceId, patch);
+    if (next === this.save) return;
+    SaveManager.replace(next);
+    if (!silentEmit) this.emit();
+  }
+
+  homeRotatePlacement(instanceId: string): void {
+    const next = simRotateHomePlacement(this.save, instanceId);
+    if (next === this.save) return;
+    AudioManager.play('ui_click');
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeToggleInteraction(instanceId: string): string | undefined {
+    const res = simToggleHomePlacementInteraction(this.save, instanceId);
+    if (res.save === this.save) return undefined;
+    AudioManager.play('event_pop');
+    SaveManager.replace(res.save);
+    this.emit();
+    return res.nextState;
+  }
+
+  homeRemovePlacement(instanceId: string): void {
+    const next = simRemoveHomePlacement(this.save, instanceId);
+    if (next === this.save) return;
+    AudioManager.play('ui_click');
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeClearRoom(): void {
+    const next = simClearHomeRoomPlacements(this.save);
+    if (next === this.save) return;
+    AudioManager.play('ui_close');
+    SaveManager.replace(next);
+    this.emit();
+    Platform.showToast('已将屋内家具全部收进仓库');
+  }
+
+  homeSetTimeMode(mode: HomeTimeMode): void {
+    const next = simSetHomeTimeMode(this.save, mode);
+    if (next === this.save) return;
+    AudioManager.play('ui_click');
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  homeSwitchHouse(houseId: string): void {
+    const next = simSwitchHomeHouse(this.save, houseId);
+    if (next === this.save) return;
+    AudioManager.play('ui_open');
+    SaveManager.replace(next);
+    this.emit();
   }
 }
 

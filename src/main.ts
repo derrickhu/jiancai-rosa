@@ -13,6 +13,7 @@ import { RunManager } from '@/managers/RunManager';
 import { SaveManager } from '@/managers/SaveManager';
 import { TutorialManager } from '@/managers/TutorialManager';
 import { DestinationScene } from '@/scenes/DestinationScene';
+import { HomeRoomScene } from '@/scenes/HomeRoomScene';
 import { KitchenScene } from '@/scenes/KitchenScene';
 import { LoadingScene } from '@/scenes/LoadingScene';
 import { MarketScene } from '@/scenes/MarketScene';
@@ -128,6 +129,7 @@ async function main(): Promise<void> {
     SceneManager.register(new MarketScene());
     SceneManager.register(new SpecialMarketScene());
     SceneManager.register(new SecretMarketScene());
+    SceneManager.register(new HomeRoomScene());
 
     if (bootRecovery.type === 'resume_market' && RunManager.active) {
       TutorialManager.start();

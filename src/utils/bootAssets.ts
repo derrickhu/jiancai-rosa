@@ -18,6 +18,7 @@ export function kitchenBootPaths(save: KitchenSave): string[] {
     HUD_ICON.player,
     HUD_ICON.fridge,
     HUD_ICON.basket,
+    HUD_ICON.homeEntry,
     ...hudBuffPaths(),
     UI_KIT.headerRibbon,
     UI_KIT.closeRound,

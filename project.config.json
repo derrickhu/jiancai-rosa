@@ -660,6 +660,218 @@
       },
       {
         "type": "file",
+        "value": "subpkg_images/home_bg_grass.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_coin_icon.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_bean_bag.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_bed_daybed.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_bed_lace.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_bed_nest.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_bonsai_boug.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_bookcase_honey.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_cat_bed.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_cat_tower.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_chair_dining.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_chair_hearth.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_chair_rocking.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_chair_wing.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_clock_star.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_fireplace.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_lamp_arc.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_lamp_balloon.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_lamp_cream_floor.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_lamp_desk.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_lantern_paper.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_lantern_red.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_mirror_floor.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_phonograph.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_plush_capybara.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_plush_cloud_pile.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_plush_jade_rabbit.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_cactus.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_daisy.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_fern.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_fiddle.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_hydrangea.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_orchid.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_pachira.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_rose.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_pot_sunflower.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_rug_oval.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_rug_round.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_scroll_bamboo.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_sideboard.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_sofa_green.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_sofa_puffy.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_sofa_tulip.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_swing_bell.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_table_cocoa.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_table_dining.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_table_wood_tea.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_table_zen_tea.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_tv_cabinet.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_vanity_rose.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_window_bay.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_furn_window_moon.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_house_oak.png"
+      },
+      {
+        "type": "file",
         "value": "subpkg_images/market_card_heyan_bank.jpg"
       },
       {

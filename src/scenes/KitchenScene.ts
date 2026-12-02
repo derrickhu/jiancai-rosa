@@ -84,6 +84,9 @@ import {
   saveGmLayout,
   clampHouseLevel,
   buffIconPath,
+  HOME_UNLOCK_LEVEL,
+  homeEntryBadgeText,
+  homeUnlocked,
   type FurnId,
   type FurnLayout,
   type KitchenSave,
@@ -123,6 +126,7 @@ import { kitchenBootPaths } from '@/utils/bootAssets';
 import { setKitchenFridgeHudPos, setKitchenGachaHudPos } from '@/utils/coinCollect';
 import { OutingCurtain } from '@/gameobjects/ui/OutingCurtain';
 import { destinationBootPaths } from '@/utils/outingAssets';
+import { homeSceneBootPaths } from '@/utils/homeAssets';
 import { RunManager } from '@/managers/RunManager';
 import { TutorialManager, TutorialStep } from '@/managers/TutorialManager';
 import { TutorialOverlay, stageRectOf, worldRectToStage, type SpotlightRect, type TutorialTarget } from '@/gameobjects/ui/TutorialOverlay';
@@ -1147,7 +1151,7 @@ export class KitchenScene implements Scene {
     mute.on('pointerdown', (e: PIXI.FederatedPointerEvent) => e.stopPropagation());
     this._ui.addChild(mute);
 
-    // 4. 左侧功能入口木牌列（紧凑间距稳排最多 5 个入口，绝不跳到右上角与「窗边角 ▶」重叠）
+    // 4. 左侧功能入口木牌列（紧凑间距稳排，绝不跳到右上角与「窗边角 ▶」重叠）
     const STEP = 108;
     let slotY = top + 108;
     this._drawDexHud(redraw, slotY);
@@ -1160,6 +1164,10 @@ export class KitchenScene implements Scene {
     }
     if (gachaUnlocked) {
       this._drawGachaHud(redraw, slotY);
+      slotY += STEP;
+    }
+    if (postTutUnlocked) {
+      this._drawHomeHud(save, redraw, slotY);
       slotY += STEP;
     }
     if (KitchenManager.liveNeighborOrders().length) {
@@ -1518,6 +1526,7 @@ export class KitchenScene implements Scene {
     badgeText?: string;
     badgeTone?: 'red' | 'gold';
     highlight?: boolean;
+    locked?: boolean;
     onReady?: () => void;
     onTap: () => void;
   }): PIXI.Container {
@@ -1525,6 +1534,7 @@ export class KitchenScene implements Scene {
     const plateW = 92;
     const plateH = 30;
     const totalH = boxSize + 18;
+    const locked = !!opts.locked;
     const root = new PIXI.Container();
 
     const anchorPad = new PIXI.Graphics();
@@ -1543,20 +1553,21 @@ export class KitchenScene implements Scene {
     tile.drawRoundedRect(0, 4, boxSize, boxSize, 18);
     tile.endFill();
     tile.lineStyle(2.6, INK, 1);
-    tile.beginFill(opts.highlight ? 0xE5B24C : 0x8B5A2B, 1);
+    tile.beginFill(locked ? 0x6F655B : opts.highlight ? 0xE5B24C : 0x8B5A2B, 1);
     tile.drawRoundedRect(0, 0, boxSize, boxSize, 18);
     tile.endFill();
-    tile.lineStyle(1.2, 0xFFFDF8, 0.9);
-    tile.beginFill(opts.highlight ? 0xFFF7DD : 0xFAF0DA, 1);
+    tile.lineStyle(1.2, 0xFFFDF8, locked ? 0.55 : 0.9);
+    tile.beginFill(locked ? 0xDCD5CA : opts.highlight ? 0xFFF7DD : 0xFAF0DA, 1);
     tile.drawRoundedRect(3.5, 3.5, boxSize - 7, boxSize - 9, 14);
     tile.endFill();
     tile.lineStyle(0);
-    tile.beginFill(opts.highlight ? 0xF7DF9C : 0xEFE0C4, 0.72);
+    tile.beginFill(locked ? 0xC8BFA8 : opts.highlight ? 0xF7DF9C : 0xEFE0C4, 0.72);
     tile.drawCircle(boxSize / 2, boxSize / 2 - 4, boxSize * 0.35);
     tile.endFill();
     face.addChild(tile);
 
     if (opts.customIcon) {
+      if (locked) opts.customIcon.alpha = 0.55;
       face.addChild(opts.customIcon);
     } else if (opts.icon) {
       this._watchOnce(opts.icon);
@@ -1567,18 +1578,49 @@ export class KitchenScene implements Scene {
         sp.anchor.set(0.5);
         sp.position.set(boxSize / 2, boxSize / 2 - 4);
         sp.eventMode = 'none';
+        if (locked) {
+          sp.tint = 0xB8B0A4;
+          sp.alpha = 0.68;
+        }
         face.addChild(sp);
       } else {
         const fb = makeText('heading', opts.fallbackText, UI_PALETTE.walnutDark, { size: 28 });
         fb.anchor.set(0.5);
         fb.position.set(boxSize / 2, boxSize / 2 - 4);
+        if (locked) fb.alpha = 0.55;
         face.addChild(fb);
       }
     } else {
       const fb = makeText('heading', opts.fallbackText, UI_PALETTE.walnutDark, { size: 28 });
       fb.anchor.set(0.5);
       fb.position.set(boxSize / 2, boxSize / 2 - 4);
+      if (locked) fb.alpha = 0.55;
       face.addChild(fb);
+    }
+
+    if (locked) {
+      const lock = new PIXI.Graphics();
+      const lx = boxSize - 18;
+      const ly = boxSize - 26;
+      // 柔和暗金圆底托衬小铜锁
+      lock.lineStyle(2, INK, 0.95);
+      lock.beginFill(0x4A3A2C, 0.94);
+      lock.drawCircle(lx, ly, 14);
+      lock.endFill();
+      // 锁梁
+      lock.lineStyle(2.4, 0xF5D996, 1);
+      lock.arc(lx, ly - 3, 4.5, Math.PI, 0);
+      // 锁身
+      lock.lineStyle(1.4, INK, 1);
+      lock.beginFill(0xE8B954, 1);
+      lock.drawRoundedRect(lx - 6.5, ly - 2.5, 13, 10, 2.5);
+      lock.endFill();
+      // 锁孔
+      lock.lineStyle(0);
+      lock.beginFill(INK, 1);
+      lock.drawCircle(lx, ly + 2.5, 1.8);
+      lock.endFill();
+      face.addChild(lock);
     }
 
     // Carved walnut nameplate at bottom (22pt crisp text)
@@ -1586,14 +1628,14 @@ export class KitchenScene implements Scene {
     const plateY = boxSize - 12;
     const plate = new PIXI.Graphics();
     plate.lineStyle(2.4, INK, 1);
-    plate.beginFill(UI_PALETTE.walnutDark, 1);
+    plate.beginFill(locked ? 0x574D44 : UI_PALETTE.walnutDark, 1);
     plate.drawRoundedRect(plateX, plateY, plateW, plateH, 10);
     plate.endFill();
-    plate.lineStyle(1, 0xD6A660, 0.8);
+    plate.lineStyle(1, locked ? 0xA89E90 : 0xD6A660, 0.8);
     plate.drawRoundedRect(plateX + 2.5, plateY + 2.5, plateW - 5, plateH - 5, 8);
     face.addChild(plate);
 
-    const nameTxt = makeText('caption', opts.label, CREAM, {
+    const nameTxt = makeText('caption', opts.label, locked ? 0xE6DDD0 : CREAM, {
       size: 22,
       fontWeight: '700',
       stroke: 0x241408,
@@ -1652,7 +1694,7 @@ export class KitchenScene implements Scene {
     root.on('pointercancel', reset);
     root.on('pointertap', (e) => {
       e.stopPropagation();
-      AudioManager.play('ui_click');
+      if (!locked) AudioManager.play('ui_click');
       opts.onTap();
     });
     return root;
@@ -1870,6 +1912,33 @@ export class KitchenScene implements Scene {
       badgeTone: 'red',
       onReady: redraw,
       onTap: () => this._dex.open(),
+    });
+    btn.position.set(14, y);
+    this._ui.addChild(btn);
+  }
+
+  /** 左侧功能列「家园」入口：未满 10 级置灰带锁显示，点击提示 10 级解锁；满 10 级直入橡树小屋。 */
+  private _drawHomeHud(save: KitchenSave, redraw: () => void, y: number): void {
+    const unlocked = homeUnlocked(save);
+    const badge = unlocked ? homeEntryBadgeText(save) : `${HOME_UNLOCK_LEVEL}级`;
+    const btn = this._makeKitchenEntryBtn({
+      icon: HUD_ICON.homeEntry,
+      fallbackText: '家',
+      label: '家园',
+      badgeText: badge,
+      badgeTone: unlocked ? 'red' : 'gold',
+      highlight: unlocked && !!badge,
+      locked: !unlocked,
+      onReady: redraw,
+      onTap: () => {
+        if (TutorialManager.isActive && !TutorialManager.isStep(TutorialStep.HINT_DOOR)) return;
+        if (!unlocked) {
+          AudioManager.play('ui_deny');
+          Platform.showToast(`厨艺 ${HOME_UNLOCK_LEVEL} 级解锁家园`);
+          return;
+        }
+        this.goHome();
+      },
     });
     btn.position.set(14, y);
     this._ui.addChild(btn);
@@ -3076,6 +3145,19 @@ export class KitchenScene implements Scene {
     OutingCurtain.play({
       paths: destinationBootPaths(),
       then: () => SceneManager.switchTo('destinations'),
+    });
+  }
+
+  private goHome(): void {
+    if (OutingCurtain.busy) return;
+    KitchenManager.ensureHome();
+    OutingCurtain.play({
+      paths: homeSceneBootPaths(KitchenManager.save),
+      title: '烟火家园',
+      line1: '推开木门 · 回到暖居',
+      line2: '正在点亮橡树小屋的灯火…',
+      seal: '归家',
+      then: () => SceneManager.switchTo('home'),
     });
   }
 }

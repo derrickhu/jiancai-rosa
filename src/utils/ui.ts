@@ -721,6 +721,7 @@ export const HUD_ICON = {
   ticket: 'subpkg_images/hud_ticket.png',
   destBanner: 'subpkg_images/ui_dest_banner.png',
   home: 'subpkg_images/hud_home.png',
+  homeEntry: 'subpkg_images/hud_home_entry.png',
   leave: 'subpkg_images/hud_leave.png',
   back: 'subpkg_images/hud_back.png',
   peek: 'subpkg_images/hud_peek.png',

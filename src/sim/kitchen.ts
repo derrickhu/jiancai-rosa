@@ -139,6 +139,7 @@ import {
   type StrayCatState,
 } from './p2Systems';
 import { migrateSecretShop, type SecretShopState } from './secretShop';
+import { migrateHomeSave, type HomeSave } from './home';
 
 /** 1 级满体力。每升一级上限再加 STAMINA_PER_LEVEL。 */
 export const STAMINA_MAX = 10;
@@ -367,6 +368,8 @@ export interface KitchenSave {
   secretBestMerge?: number;
   /** 《古集掷骰巡街》历史最高通宝收益。 */
   secretBestDice?: number;
+  /** 烟火家园（橡树小屋装修、暖居币、每日 3 件家居铺）。 */
+  home?: HomeSave;
 }
 
 export type DailyAdLimitKey =
@@ -382,7 +385,8 @@ export type DailyAdLimitKey =
   | 'secret_entry'
   | 'secret_lantern'
   | 'secret_bonus'
-  | 'secret_shop_refresh';
+  | 'secret_shop_refresh'
+  | 'home_shop_refresh';
 
 export const DAILY_AD_LIMITS: Record<DailyAdLimitKey, number> = {
   gacha_free: 1,
@@ -398,6 +402,7 @@ export const DAILY_AD_LIMITS: Record<DailyAdLimitKey, number> = {
   secret_lantern: 2,
   secret_bonus: 3,
   secret_shop_refresh: 1,
+  home_shop_refresh: 1,
 };
 
 /** 按菜谱品阶差异化的铜勺 / 银勺 / 金勺累计下锅门槛：品质越高所需锅数越精炼，低阶家常菜需长期掌勺积累。 */
@@ -887,6 +892,7 @@ export function normalizeSave(raw: Partial<KitchenSave> | null, now = Date.now()
       && Number.isFinite((raw as KitchenSave).secretBestDice)
       ? Math.max(0, Math.floor((raw as KitchenSave).secretBestDice!))
       : 0,
+    home: (raw as KitchenSave).home ? migrateHomeSave((raw as KitchenSave).home) : undefined,
   };
   next.basketLevel = next.furnLevels.basket;
   next.fridgeExtra = next.furnLevels.fridge > 0 || next.furnLevels.foam > 0;

@@ -34,13 +34,26 @@ class OutingCurtainClass {
   private _dots: Dot[] = [];
   private _busy = false;
   private _revealT = -1;
+  private _copy = {
+    title: '市井烟火路',
+    line1: '提着竹篮 · 寻味街巷',
+    line2: '正在铺开热气腾腾的摊头…',
+    seal: '赶集',
+  };
   private _boundTick = () => this._tick(Game.ticker.deltaMS / 1000);
 
   get busy(): boolean {
     return this._busy;
   }
 
-  play(opts: { paths: string[]; then: () => void }): void {
+  play(opts: {
+    paths: string[];
+    then: () => void;
+    title?: string;
+    line1?: string;
+    line2?: string;
+    seal?: string;
+  }): void {
     if (this._busy) return;
     const pending = [...new Set(opts.paths.filter(Boolean))].filter((path) => !isTextureSettled(path));
     if (!pending.length) {
@@ -48,6 +61,12 @@ class OutingCurtainClass {
       return;
     }
 
+    this._copy = {
+      title: opts.title ?? '市井烟火路',
+      line1: opts.line1 ?? '提着竹篮 · 寻味街巷',
+      line2: opts.line2 ?? '正在铺开热气腾腾的摊头…',
+      seal: opts.seal ?? '赶集',
+    };
     this._busy = true;
     this._revealT = -1;
     this._mount();
@@ -140,21 +159,21 @@ class OutingCurtainClass {
       cardHost.addChild(shadow);
 
       drawStretchSheet(cardHost, SCENE_ART.sheet, -noteW / 2, noteTop, noteW, noteH, 86, 74);
-      drawPlaqueTitle(cardHost, '市井烟火路', 0, -228, 352);
+      drawPlaqueTitle(cardHost, this._copy.title, 0, -228, 352);
 
-      const line1 = makeText('title', '提着竹篮 · 寻味街巷', SCENE_INK.ink, { size: 30 });
+      const line1 = makeText('title', this._copy.line1, SCENE_INK.ink, { size: 30 });
       line1.anchor.set(0.5);
       line1.position.set(0, noteTop + 68);
       cardHost.addChild(line1);
 
       drawInkDivider(cardHost, -noteW / 2 + 56, noteTop + 108, noteW - 112, 0.45, 9);
 
-      const line2 = makeText('body', '正在铺开热气腾腾的摊头…', SCENE_INK.soft, { size: 24, fontWeight: '600' });
+      const line2 = makeText('body', this._copy.line2, SCENE_INK.soft, { size: 24, fontWeight: '600' });
       line2.anchor.set(0.5);
       line2.position.set(0, noteTop + 152);
       cardHost.addChild(line2);
 
-      const seal = makeSealStamp('赶集', 46, 0.09);
+      const seal = makeSealStamp(this._copy.seal, 46, 0.09);
       seal.position.set(noteW / 2 - 76, noteTop + 68);
       cardHost.addChild(seal);
     };

@@ -30,3 +30,6 @@ export * from './secretShop';
 export * from './mergeFruit';
 export * from './diceBoard';
 export * from './secretMarket';
+export * from './homeCatalog';
+export * from './homeDepthSort';
+export * from './home';

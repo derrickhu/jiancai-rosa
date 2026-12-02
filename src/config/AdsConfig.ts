@@ -26,6 +26,7 @@ const WX_ORDER_REFRESH = WX_NEIGHBOR_ORDER; // TODO(新建替换): 街坊点单�
 const WX_SECRET_ENTRY = WX_SPECIAL;        // TODO(新建替换): 晨雾秘境每日免费多探 1 趟 / 暗标铺免费换货
 const WX_SECRET_GAME = WX_BASKET;          // TODO(新建替换): 秘境小游戏救场复活 / 续骰 / 道具
 const WX_SECRET_BONUS = WX_SPECIAL;        // TODO(新建替换): 秘境提灯探雾 / 盲篓加拆 / 暗库加开
+const WX_HOME_SHOP_REFRESH = WX_SPECIAL;   // TODO(新建替换): 烟火家园今日家居铺每日免费刷新 1 次
 
 /**
  * 微信端回家插屏广告位预留：
@@ -61,6 +62,7 @@ const DY_CAT_TREAT = DY_SPECIAL;      // TODO(新建替换): 阿橘小窝喂鲜�
 const DY_SECRET_ENTRY = DY_SPECIAL;   // TODO(新建替换): 晨雾秘境每日免费多探 1 趟 / 暗标铺免费换货
 const DY_SECRET_GAME = DY_BASKET;     // TODO(新建替换): 秘境小游戏救场复活 / 续骰 / 道具
 const DY_SECRET_BONUS = DY_SPECIAL;   // TODO(新建替换): 秘境提灯探雾 / 盲篓加拆 / 暗库加开
+const DY_HOME_SHOP_REFRESH = DY_SPECIAL; // TODO(新建替换): 烟火家园今日家居铺每日免费刷新 1 次
 
 /** 抖音端回家插屏广告单元（从菜场/选集市页返回厨房时触发） */
 export const DOUYIN_INTERSTITIAL_AD_UNIT = '426pdmecklv18c4k1l';
@@ -87,6 +89,7 @@ export const REWARDED_AD_UNITS_BY_PLATFORM = {
     secret_entry: WX_SECRET_ENTRY,
     secret_game: WX_SECRET_GAME,
     secret_bonus: WX_SECRET_BONUS,
+    home_shop_refresh: WX_HOME_SHOP_REFRESH,
   },
   douyin: {
     basket: DY_BASKET,
@@ -106,6 +109,7 @@ export const REWARDED_AD_UNITS_BY_PLATFORM = {
     secret_entry: DY_SECRET_ENTRY,
     secret_game: DY_SECRET_GAME,
     secret_bonus: DY_SECRET_BONUS,
+    home_shop_refresh: DY_HOME_SHOP_REFRESH,
   },
 } as const;
 
