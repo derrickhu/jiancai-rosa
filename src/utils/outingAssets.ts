@@ -84,6 +84,7 @@ export function secretMarketBootPaths(): string[] {
     'subpkg_images/special_secret_scroll.png',
     'subpkg_images/special_secret_jade_melon.png',
     'subpkg_images/special_secret_pawn.png',
+    'subpkg_images/special_secret_avatar_pawn.png',
     'subpkg_images/special_secret_chest.png',
     'subpkg_images/special_secret_fog.png',
     'subpkg_images/special_secret_dice_1.png',

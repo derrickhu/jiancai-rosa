@@ -1,10 +1,23 @@
-import { footprint } from './basket';
-import { getItem, itemArea, itemVisualTier, SECRET_ITEM_LIST } from './items';
 import {
-  applyNeighborReward,
+  basketZoneStats,
+  createBasket,
+  diagnoseCannotPlace,
+  removeItem as removeBasketItem,
+  repackBasketWithStaging,
+  tryAutoPackBasket,
+  unlockBasketFlex,
+  type BasketExtras,
+  type BasketState,
+  type BasketZoneStats,
+} from './basket';
+import { getItem, initialFreshness, itemVisualTier, SECRET_ITEM_LIST, sellPrice, type Quality } from './items';
+import {
   canUseDailyAd,
   cookLevel,
   dailyAdLeft,
+  fridgeCanFit,
+  furnLevel,
+  ingestExtract,
   markDailyAdUsed,
   markSpecialVisit,
   specialVisitCount,
@@ -12,9 +25,10 @@ import {
   todayKey,
   type KitchenSave,
 } from './kitchen';
-import { consumeSecretVisionBuff, outingHasSecretVision } from './dishEffects';
+import { consumeSecretVisionBuff, outingHasSecretVision, outingRunMods } from './dishEffects';
 import { recipeById, type RecipeId } from './recipes';
 import { mulberry32, rngPick } from './rng';
+import { nextUid, type ExtractedItem } from './run';
 import { unownedSecretRecipes } from './secretShop';
 
 export const SECRET_MARKET_ID = 'secret_mist';
@@ -133,12 +147,12 @@ export interface SecretSatchelEntry {
   qty: number;
 }
 
-export interface SecretSatchelPlacement {
+export interface SecretStagingItem {
   uid: string;
   defId: string;
-  x: number;
-  y: number;
-  rot: 0 | 1;
+  quality: Quality;
+  inspected: boolean;
+  freshness: number;
 }
 
 export interface SecretMarketRun {
@@ -148,14 +162,12 @@ export interface SecretMarketRun {
   nodes: SecretMazeNode[];
   currentNodeId: string | null;
   currentLayer: number; // -1 起点，0..5 已踏入层
-  /** 秘境 2D 网格行囊尺寸与占位物品列表（与常规菜场菜篮一致的占位机制）。 */
-  satchelCols: number;
-  satchelRows: number;
-  satchelItems: SecretSatchelPlacement[];
-  satchelNextUid: number;
-  /** 按 defId 汇总视图（与 satchelItems 实时同步，便于结算与展示）。 */
+  /** 与普通菜场共用当前已解锁的干/湿分区菜篮（帆布袋 + 泡沫箱 + 食效旁挂格 + 广告通用行）。 */
+  basket: BasketState;
+  /** 篮满或分区已满时的临时暂存木案，方便玩家查看、丢弃换菜或一键码齐后再做决策。 */
+  staging: SecretStagingItem[];
+  /** 按 defId 汇总的篮内视图（与 basket.items 实时同步，便于结算与展示）。 */
   satchel: SecretSatchelEntry[];
-  satchelCap: number;
   lanternUses: number;
   visionAll: boolean;
   earnedCoins: number;
@@ -296,7 +308,11 @@ export function paySecretMarketEntry(
 
   const date = todayKey(now);
   const seed = (now ^ (attempt * 0x9E3779B1)) >>> 0;
-  const run = buildSecretMaze(date, attempt, seed, visionAll);
+  const run = buildSecretMaze(date, attempt, seed, visionAll, {
+    basketLevel: furnLevel(nextSave, 'basket'),
+    foamLevel: furnLevel(nextSave, 'foam'),
+    extras: outingRunMods(nextSave),
+  });
   return { save: nextSave, run, goldCost: 0, visionAll };
 }
 
@@ -320,6 +336,7 @@ export function buildSecretMaze(
   attempt: number,
   seed: number,
   visionAll = false,
+  basketOpts?: { basketLevel?: number; foamLevel?: number; extras?: BasketExtras },
 ): SecretMarketRun {
   const rng = mulberry32((seed ^ hashStr(`${date}#${attempt}`, 0x5EC202)) >>> 0);
 
@@ -433,6 +450,12 @@ export function buildSecretMaze(
     }
   }
 
+  const basket = createBasket(
+    basketOpts?.basketLevel ?? 0,
+    basketOpts?.foamLevel ?? 0,
+    basketOpts?.extras ?? {},
+  );
+
   return {
     date,
     attempt,
@@ -440,12 +463,9 @@ export function buildSecretMaze(
     nodes,
     currentNodeId: null,
     currentLayer: -1,
-    satchelCols: SECRET_SATCHEL_COLS,
-    satchelRows: SECRET_SATCHEL_ROWS,
-    satchelItems: [],
-    satchelNextUid: 1,
+    basket,
+    staging: [],
     satchel: [],
-    satchelCap: SECRET_SATCHEL_CAP,
     lanternUses: 0,
     visionAll,
     earnedCoins: 0,
@@ -565,92 +585,24 @@ export function hasHiddenFogAhead(run: SecretMarketRun): boolean {
 
 function syncSatchelSummary(run: SecretMarketRun): void {
   const map = new Map<string, number>();
-  for (const it of run.satchelItems) {
+  for (const it of run.basket.items) {
     map.set(it.defId, (map.get(it.defId) ?? 0) + 1);
   }
   run.satchel = [...map.entries()].map(([defId, qty]) => ({ defId, qty }));
 }
 
-function buildSatchelOccupancy(
-  items: readonly SecretSatchelPlacement[],
-  ignoreUid?: string,
-): Set<string> {
-  const occ = new Set<string>();
-  for (const it of items) {
-    if (it.uid === ignoreUid) continue;
-    const { w, h } = footprint(getItem(it.defId), it.rot);
-    for (let dy = 0; dy < h; dy++) {
-      for (let dx = 0; dx < w; dx++) {
-        occ.add(`${it.x + dx},${it.y + dy}`);
-      }
-    }
-  }
-  return occ;
-}
-
-export function canPlaceInSecretSatchel(
-  cols: number,
-  rows: number,
-  items: readonly SecretSatchelPlacement[],
-  defId: string,
-  x: number,
-  y: number,
-  rot: 0 | 1,
-  ignoreUid?: string,
-): boolean {
-  const { w, h } = footprint(getItem(defId), rot);
-  if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
-  const occ = buildSatchelOccupancy(items, ignoreUid);
-  for (let dy = 0; dy < h; dy++) {
-    for (let dx = 0; dx < w; dx++) {
-      if (occ.has(`${x + dx},${y + dy}`)) return false;
-    }
-  }
-  return true;
-}
-
-function findSatchelSpot(
-  cols: number,
-  rows: number,
-  items: readonly SecretSatchelPlacement[],
-  defId: string,
-): { x: number; y: number; rot: 0 | 1 } | null {
-  const def = getItem(defId);
-  const rots: Array<0 | 1> = def.w === def.h ? [0] : [0, 1];
-  for (const rot of rots) {
-    const { w, h } = footprint(def, rot);
-    for (let y = 0; y <= rows - h; y++) {
-      for (let x = 0; x <= cols - w; x++) {
-        if (canPlaceInSecretSatchel(cols, rows, items, defId, x, y, rot)) {
-          return { x, y, rot };
-        }
-      }
-    }
-  }
-  return null;
-}
-
-function repackSatchelPlacements(
-  cols: number,
-  rows: number,
-  entries: ReadonlyArray<{ uid: string; defId: string }>,
-): SecretSatchelPlacement[] | null {
-  const sorted = [...entries].sort((a, b) => itemArea(b.defId) - itemArea(a.defId));
-  const placed: SecretSatchelPlacement[] = [];
-  for (const e of sorted) {
-    const spot = findSatchelSpot(cols, rows, placed, e.defId);
-    if (!spot) return null;
-    placed.push({ uid: e.uid, defId: e.defId, x: spot.x, y: spot.y, rot: spot.rot });
-  }
-  return placed;
+export function secretSatchelZoneStats(run: SecretMarketRun): BasketZoneStats {
+  return basketZoneStats(run.basket);
 }
 
 export function secretSatchelUsedCells(run: SecretMarketRun): number {
-  return run.satchelItems.reduce((sum, it) => sum + itemArea(it.defId), 0);
+  const s = basketZoneStats(run.basket);
+  return s.wetUsed + s.dryUsed + s.flexUsed;
 }
 
 export function secretSatchelTotalCells(run: SecretMarketRun): number {
-  return run.satchelCols * run.satchelRows;
+  const s = basketZoneStats(run.basket);
+  return s.wetTotal + s.dryTotal + s.flexTotal;
 }
 
 /** 兼容旧调用：返回已占用格数。 */
@@ -658,24 +610,64 @@ export function satchelUsedUnits(run: SecretMarketRun): number {
   return secretSatchelUsedCells(run);
 }
 
+/** 丢弃篮内或暂存木案上的指定物品（为高价值珍稀货腾出干/湿格）。 */
 export function discardSecretSatchelItem(run: SecretMarketRun, uid: string): boolean {
-  const idx = run.satchelItems.findIndex((it) => it.uid === uid);
-  if (idx < 0) return false;
-  run.satchelItems.splice(idx, 1);
-  syncSatchelSummary(run);
-  return true;
+  const inBasket = run.basket.items.some((it) => it.uid === uid);
+  if (inBasket) {
+    run.basket = removeBasketItem(run.basket, uid);
+    syncSatchelSummary(run);
+    return true;
+  }
+  const idx = run.staging.findIndex((it) => it.uid === uid);
+  if (idx >= 0) {
+    run.staging.splice(idx, 1);
+    return true;
+  }
+  return false;
 }
 
-export function repackSecretSatchelInPlace(run: SecretMarketRun): boolean {
-  const packed = repackSatchelPlacements(
-    run.satchelCols,
-    run.satchelRows,
-    run.satchelItems.map((it) => ({ uid: it.uid, defId: it.defId })),
-  );
-  if (!packed) return false;
-  run.satchelItems = packed;
+/** 将暂存木案上的一件食材尝试装入干/湿菜篮（支持自动旋转与碎片腾挪）。 */
+export function moveSecretStagingToBasket(
+  run: SecretMarketRun,
+  uid: string,
+): { ok: true } | { ok: false; reason: string } {
+  const idx = run.staging.findIndex((it) => it.uid === uid);
+  if (idx < 0) return { ok: false, reason: '暂存区没有这件鲜货' };
+  const target = run.staging[idx];
+  const packed = tryAutoPackBasket(run.basket, target);
+  if (!packed) {
+    return { ok: false, reason: diagnoseCannotPlace(run.basket, target.defId) };
+  }
+  run.basket = packed.state;
+  run.staging.splice(idx, 1);
   syncSatchelSummary(run);
-  return true;
+  return { ok: true };
+}
+
+/** 一键码齐：紧凑重排篮内干/湿货，并尽可能将暂存木案上的鲜货自动收入篮中。 */
+export function repackSecretSatchelInPlace(
+  run: SecretMarketRun,
+  priorityUid?: string | null,
+): { placedFromStaging: number; movedCount: number } {
+  const res = repackBasketWithStaging(run.basket, run.staging, priorityUid);
+  run.basket = res.state;
+  run.staging = res.remainingStaging;
+  syncSatchelSummary(run);
+  return {
+    placedFromStaging: res.placedStaging.length,
+    movedCount: res.movedCount,
+  };
+}
+
+/** 看广告添一层干湿通放竹屉，并自动尝试把暂存木案的货装进新格子。 */
+export function unlockSecretBasketFlex(run: SecretMarketRun): { unlocked: boolean; placedFromStaging: number } {
+  if (run.basket.flexUnlocked) return { unlocked: false, placedFromStaging: 0 };
+  run.basket = unlockBasketFlex(run.basket);
+  const res = repackBasketWithStaging(run.basket, run.staging);
+  run.basket = res.state;
+  run.staging = res.remainingStaging;
+  syncSatchelSummary(run);
+  return { unlocked: true, placedFromStaging: res.placedStaging.length };
 }
 
 function overflowCoinsForItem(defId: string): number {
@@ -696,7 +688,13 @@ export function addRewardsToSecretRun(
     mergeScore?: number;
     diceCoins?: number;
   },
-): { addedFoods: number; overflowFoods: number; overflowCoins: number; placedList: Array<{ defId: string; qty: number }> } {
+): {
+  addedFoods: number;
+  stagedFoods: number;
+  overflowCoins: number;
+  placedList: Array<{ defId: string; qty: number }>;
+  stagedList: Array<{ defId: string; qty: number }>;
+} {
   if (payload.coins && payload.coins > 0) {
     run.earnedCoins += Math.floor(payload.coins);
   }
@@ -711,38 +709,31 @@ export function addRewardsToSecretRun(
   }
 
   let addedFoods = 0;
-  let overflowFoods = 0;
-  let overflowCoins = 0;
+  let stagedFoods = 0;
   const placedMap = new Map<string, number>();
+  const stagedMap = new Map<string, number>();
 
   if (payload.foods?.length) {
     for (const f of payload.foods) {
       const qty = Math.max(0, Math.floor(f.qty));
       for (let i = 0; i < qty; i++) {
-        const uid = `sb_${run.satchelNextUid++}`;
-        const direct = findSatchelSpot(run.satchelCols, run.satchelRows, run.satchelItems, f.defId);
-        if (direct) {
-          run.satchelItems.push({ uid, defId: f.defId, x: direct.x, y: direct.y, rot: direct.rot });
-          addedFoods += 1;
-          placedMap.set(f.defId, (placedMap.get(f.defId) ?? 0) + 1);
-          continue;
-        }
-        // 碎片空位时自动重排腾挪，尽量装下新货
-        const repacked = secretSatchelUsedCells(run) + itemArea(f.defId) <= secretSatchelTotalCells(run)
-          ? repackSatchelPlacements(run.satchelCols, run.satchelRows, [
-            ...run.satchelItems.map((it) => ({ uid: it.uid, defId: it.defId })),
-            { uid, defId: f.defId },
-          ])
-          : null;
-        if (repacked) {
-          run.satchelItems = repacked;
+        const draft: SecretStagingItem = {
+          uid: nextUid('s'),
+          defId: f.defId,
+          quality: 'common',
+          inspected: true,
+          freshness: initialFreshness('common'),
+        };
+        const packed = tryAutoPackBasket(run.basket, draft);
+        if (packed) {
+          run.basket = packed.state;
           addedFoods += 1;
           placedMap.set(f.defId, (placedMap.get(f.defId) ?? 0) + 1);
         } else {
-          const bonus = overflowCoinsForItem(f.defId);
-          overflowFoods += 1;
-          overflowCoins += bonus;
-          run.earnedCoins += bonus;
+          // 篮满或对应干/湿区满：先放入暂存木案，让玩家自由丢菜腾格或添竹屉决策，绝不直接销毁
+          run.staging.push(draft);
+          stagedFoods += 1;
+          stagedMap.set(f.defId, (stagedMap.get(f.defId) ?? 0) + 1);
         }
       }
     }
@@ -750,9 +741,10 @@ export function addRewardsToSecretRun(
   }
   return {
     addedFoods,
-    overflowFoods,
-    overflowCoins,
+    stagedFoods,
+    overflowCoins: 0,
     placedList: [...placedMap.entries()].map(([defId, qty]) => ({ defId, qty })),
+    stagedList: [...stagedMap.entries()].map(([defId, qty]) => ({ defId, qty })),
   };
 }
 
@@ -1041,37 +1033,59 @@ export function rollSecretVaultChest(
 export interface SecretRunSettlement {
   save: KitchenSave;
   coinsGained: number;
+  stagingCoins: number;
   foodsInFridge: Array<{ defId: string; name: string; qty: number }>;
-  foodsFolded: Array<{ defId: string; name: string; qty: number; gold: number }>;
-  foldGold: number;
+  /** 篮内带回但当前厨房冰箱已满的食材，交由玩家「冰箱腾格子」决定保留哪些，绝不静默折金销毁。 */
+  needsFridgeUnpack: boolean;
+  pendingHaul: ExtractedItem[];
+  /** 收工时仍留在暂存木案、实在装不下篮子的鲜货（折算为古集通宝）。 */
+  stagingFolded: Array<{ defId: string; name: string; qty: number; coins: number }>;
   unlockedRecipes: Array<{ id: RecipeId; name: string }>;
 }
 
-/** 将整趟晨雾秘境的收获（古集通宝 + 行囊食材 + 新御膳菜谱）统一结算进玩家存档。 */
+/**
+ * 将整趟晨雾秘境的收获（古集通宝 + 干湿竹篮食材 + 新御膳菜谱）统一结算进玩家存档：
+ * - 先把暂存木案里仍装不进篮子的鲜货按品阶折成古集通宝；
+ * - 篮内所有食材通过与普通菜场完全一致的 `ingestExtract` 写入厨房冰箱并点亮图鉴；
+ * - 若厨房冰箱已满，绝不静默折金丢失，而是返回 `needsFridgeUnpack: true` + `pendingHaul`，
+ *   由玩家通过「冰箱腾格子」手动或 1.5 倍包圆低价老菜后安全入库！
+ */
 export function settleSecretMarketToSave(save: KitchenSave, run: SecretMarketRun): SecretRunSettlement {
+  // 1. 结算前先再自动尝试把暂存木案的货码进篮子一次，确保不错过任何空位
+  if (run.staging.length > 0) {
+    repackSecretSatchelInPlace(run);
+  }
+
+  // 2. 仍装不进篮子的暂存货按品阶折算成古集通宝
+  let stagingCoins = 0;
+  const stagingMap = new Map<string, { qty: number; coins: number }>();
+  for (const st of run.staging) {
+    const c = overflowCoinsForItem(st.defId);
+    stagingCoins += c;
+    const prev = stagingMap.get(st.defId);
+    if (prev) {
+      prev.qty += 1;
+      prev.coins += c;
+    } else {
+      stagingMap.set(st.defId, { qty: 1, coins: c });
+    }
+  }
+  const stagingFolded = [...stagingMap.entries()].map(([defId, v]) => ({
+    defId,
+    name: getItem(defId).name,
+    qty: v.qty,
+    coins: v.coins,
+  }));
+
+  const totalCoins = run.earnedCoins + stagingCoins;
   let next: KitchenSave = {
     ...save,
-    secretCoins: Math.max(0, Math.floor(save.secretCoins ?? 0)) + run.earnedCoins,
+    secretCoins: Math.max(0, Math.floor(save.secretCoins ?? 0)) + totalCoins,
     secretBestMerge: Math.max(save.secretBestMerge ?? 0, run.bestMergeThisRun),
     secretBestDice: Math.max(save.secretBestDice ?? 0, run.bestDiceThisRun),
   };
 
-  const foodsInFridge: Array<{ defId: string; name: string; qty: number }> = [];
-  const foodsFolded: Array<{ defId: string; name: string; qty: number; gold: number }> = [];
-  let foldGold = 0;
-
-  for (const entry of run.satchel) {
-    const granted = applyNeighborReward(next, { gold: 0, food: { defId: entry.defId, qty: entry.qty } });
-    next = granted.save;
-    const name = getItem(entry.defId).name;
-    if (granted.foodFolded) {
-      foldGold += granted.foldGold;
-      foodsFolded.push({ defId: entry.defId, name, qty: entry.qty, gold: granted.foldGold });
-    } else {
-      foodsInFridge.push({ defId: entry.defId, name, qty: entry.qty });
-    }
-  }
-
+  // 3. 御膳菜谱入库
   const unlockedRecipes: Array<{ id: RecipeId; name: string }> = [];
   const foundSet = new Set(next.recipesFound);
   for (const rid of run.earnedRecipes) {
@@ -1082,12 +1096,60 @@ export function settleSecretMarketToSave(save: KitchenSave, run: SecretMarketRun
   }
   next = { ...next, recipesFound: [...foundSet] };
 
+  // 4. 篮内全部鲜货转成标准 ExtractedItem（与普通菜场完全一致）
+  syncSatchelSummary(run);
+  const extracted: ExtractedItem[] = run.basket.items.map((it) => ({
+    uid: nextUid('f'),
+    defId: it.defId,
+    name: getItem(it.defId).name,
+    quality: it.quality,
+    inspected: true,
+    sell: sellPrice(it.defId, it.quality, true),
+    freshness: it.freshness,
+  }));
+
+  const groupedBasket = run.satchel.map((e) => ({
+    defId: e.defId,
+    name: getItem(e.defId).name,
+    qty: e.qty,
+  }));
+
+  if (extracted.length === 0) {
+    return {
+      save: next,
+      coinsGained: totalCoins,
+      stagingCoins,
+      foodsInFridge: [],
+      needsFridgeUnpack: false,
+      pendingHaul: [],
+      stagingFolded,
+      unlockedRecipes,
+    };
+  }
+
+  if (fridgeCanFit(next, extracted)) {
+    next = ingestExtract(next, extracted);
+    return {
+      save: next,
+      coinsGained: totalCoins,
+      stagingCoins,
+      foodsInFridge: groupedBasket,
+      needsFridgeUnpack: false,
+      pendingHaul: [],
+      stagingFolded,
+      unlockedRecipes,
+    };
+  }
+
+  // 厨房冰箱满格：绝不静默折金销毁！交由「冰箱腾格子」让玩家自己挑旧菜腾出空位
   return {
     save: next,
-    coinsGained: run.earnedCoins,
-    foodsInFridge,
-    foodsFolded,
-    foldGold,
+    coinsGained: totalCoins,
+    stagingCoins,
+    foodsInFridge: [],
+    needsFridgeUnpack: true,
+    pendingHaul: extracted,
+    stagingFolded,
     unlockedRecipes,
   };
 }

@@ -134,6 +134,7 @@ import {
   clearHomeRoomPlacements as simClearHomeRoomPlacements,
   ensureHomeState as simEnsureHomeState,
   exchangeGoldForHomeCoins as simExchangeGoldForHomeCoins,
+  getHomeSave,
   markHomeShopSeen as simMarkHomeShopSeen,
   markHomeVisited as simMarkHomeVisited,
   refreshDailyHomeShopByAd as simRefreshDailyHomeShopByAd,
@@ -1002,6 +1003,15 @@ class KitchenManagerClass {
     Platform.showToast(`菜谱券 +${n} · 现有 ${recipeTickets}`);
   }
 
+  gmAddHomeCoins(n = 500): void {
+    const add = Math.max(0, Math.floor(n));
+    const next = simAddHomeCoins(this.save, add);
+    SaveManager.replace(next);
+    AudioManager.play('coin_gain');
+    this.emit();
+    Platform.showToast(`暖居币 +${add} · 现有 ${getHomeSave(next).coins}`, 'success');
+  }
+
   /** 清掉进度，回到开局。云存档和账号新手标记会随后被这局空档盖掉。 */
   gmResetProgress(): void {
     this._cookFx = null;
@@ -1338,6 +1348,11 @@ class KitchenManagerClass {
   settleSecretMarket(run: SecretMarketRun): SecretRunSettlement {
     const res = settleSecretMarketToSave(this.save, run);
     SaveManager.replace(res.save);
+    if (res.needsFridgeUnpack && res.pendingHaul.length > 0) {
+      this.pendingHaul = res.pendingHaul;
+    } else {
+      this.pendingHaul = null;
+    }
     this.emit();
     if (res.unlockedRecipes.length > 0) {
       this.enqueueRecipeUnlocks(res.unlockedRecipes.map((r) => r.id), 350);

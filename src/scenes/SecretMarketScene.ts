@@ -14,13 +14,23 @@ import {
   SECRET_STALL_EXTRA_COST,
   SECRET_VAULT_EXTRA_COST,
   addRewardsToSecretRun,
+  basketCellKind,
+  canUseDailyAd,
+  dailyAdLeft,
   discardSecretSatchelItem,
   footprint,
+  fridgeCap,
+  fridgeItemName,
+  fridgeItemPrice,
+  fridgeItemQty,
+  fridgeKind,
   getItem,
   hasHiddenFogAhead,
   itemArea,
   itemVisualTier,
   markCurrentNodeResolved,
+  moveSecretStagingToBasket,
+  previewFridgeAfterHaul,
   rarityStyleOf,
   rarityTierLabel,
   recipeById,
@@ -35,15 +45,20 @@ import {
   secretRouteRows,
   secretSatchelTotalCells,
   secretSatchelUsedCells,
+  secretSatchelZoneStats,
   secretStepsLeft,
   stepIntoSecretNode,
+  unlockSecretBasketFlex,
+  type BasketItem,
   type BlackMerchantDeal,
+  type ExtractedItem,
+  type FridgeItem,
   type MistDetourOutcome,
   type Rarity,
   type SecretMarketRun,
   type SecretMazeNode,
   type SecretRunSettlement,
-  type SecretSatchelPlacement,
+  type SecretStagingItem,
   type SecretStallBoard,
   type ShrineFortuneResult,
   type VaultChestDrop,
@@ -72,6 +87,7 @@ import {
 } from '@/gameobjects/ui/secretLootUi';
 import {
   applyFit,
+  dishTexture,
   fitCover,
   fitSpriteInBox,
   gameTexture,
@@ -145,7 +161,8 @@ type ActiveModal =
   | { kind: 'shrine'; nodeId: string; fortune: ShrineFortuneResult; rerolled: boolean }
   | { kind: 'detour'; nodeId: string; outcome: MistDetourOutcome }
   | { kind: 'vault'; nodeId: string; chests: VaultChestDrop[]; extraUsed: boolean }
-  | { kind: 'satchel' }
+  | { kind: 'satchel'; returnTo?: Extract<ActiveModal, { kind: 'vault' }> }
+  | { kind: 'fridge_unpack'; result: SecretRunSettlement; sellUids: Set<string>; page: number }
   | { kind: 'settlement'; result: SecretRunSettlement };
 
 export class SecretMarketScene implements Scene {
@@ -167,6 +184,7 @@ export class SecretMarketScene implements Scene {
   private _run: SecretMarketRun | null = null;
   private _modal: ActiveModal | null = null;
   private _satchelSelectedUid: string | null = null;
+  private _stagingPage = 0;
   private _mapView: SecretRouteMapView | null = null;
   private _walking = false;
   private _walkTimer = { t: 0 };
@@ -187,6 +205,7 @@ export class SecretMarketScene implements Scene {
     SecretMarketScene._queuedRun = null;
     this._modal = null;
     this._satchelSelectedUid = null;
+    this._stagingPage = 0;
     this._settled = false;
     this._walking = false;
     this._adBusy = false;
@@ -504,6 +523,20 @@ export class SecretMarketScene implements Scene {
       sp.anchor.set(0.5);
       sp.position.set(24, h / 2);
       root.addChild(sp);
+    }
+
+    // 暂存木案有待整理鲜货时，在行囊牌右上角亮醒目朱砂角标
+    if (run.staging.length > 0) {
+      const badge = new PIXI.Graphics();
+      badge.lineStyle(2, INK, 1);
+      badge.beginFill(0xD93822, 1);
+      badge.drawRoundedRect(width - 78, -11, 80, 22, 10);
+      badge.endFill();
+      root.addChild(badge);
+      const bt = makeText('caption', `暂存 ${run.staging.length}`, 0xFFF9EC, { size: 13, fontWeight: '700' });
+      bt.anchor.set(0.5);
+      bt.position.set(width - 38, 0);
+      root.addChild(bt);
     }
 
     root.eventMode = 'static';
@@ -1053,8 +1086,8 @@ export class SecretMarketScene implements Scene {
             mergeScore: summary.score,
           });
           markCurrentNodeResolved(run);
-          if (added.overflowCoins > 0) {
-            Platform.showToast(`行囊满格，多余鲜货已折算 +${added.overflowCoins} 通宝`, 'success');
+          if (added.stagedFoods > 0) {
+            Platform.showToast(`篮满暂存 ${added.stagedFoods} 件至木案，点行囊可腾挪或添竹屉`, 'none');
           }
           this.relayout();
         },
@@ -1074,8 +1107,8 @@ export class SecretMarketScene implements Scene {
             diceCoins: summary.coins,
           });
           markCurrentNodeResolved(run);
-          if (added.overflowCoins > 0) {
-            Platform.showToast(`行囊满格，多余鲜货已折算 +${added.overflowCoins} 通宝`, 'success');
+          if (added.stagedFoods > 0) {
+            Platform.showToast(`篮满暂存 ${added.stagedFoods} 件至木案，点行囊可腾挪或添竹屉`, 'none');
           }
           this.relayout();
         },
@@ -1120,7 +1153,7 @@ export class SecretMarketScene implements Scene {
       this.relayout();
       if (fortune.defId) {
         playSecretLootFloats(this._fxLayer, [{ defId: fortune.defId, qty: 1 }]);
-        if (added.overflowCoins > 0) Platform.showToast(`行囊已满，已折算 +${added.overflowCoins} 通宝`, 'success');
+        if (added.stagedFoods > 0) Platform.showToast('篮满已放「暂存木案」，点行囊可腾挪', 'none');
       }
       return;
     }
@@ -1137,7 +1170,7 @@ export class SecretMarketScene implements Scene {
       this.relayout();
       if (outcome.defId) {
         playSecretLootFloats(this._fxLayer, [{ defId: outcome.defId, qty: 1 }]);
-        if (added.overflowCoins > 0) Platform.showToast(`行囊已满，已折算 +${added.overflowCoins} 通宝`, 'success');
+        if (added.stagedFoods > 0) Platform.showToast('篮满已放「暂存木案」，点行囊可腾挪', 'none');
       }
       return;
     }
@@ -1155,7 +1188,7 @@ export class SecretMarketScene implements Scene {
     this.relayout();
     if (firstChest.food) {
       playSecretLootFloats(this._fxLayer, [{ defId: firstChest.food.defId, qty: firstChest.food.qty }]);
-      if (added.overflowCoins > 0) Platform.showToast(`行囊已满，已折算 +${added.overflowCoins} 通宝`, 'success');
+      if (added.stagedFoods > 0) Platform.showToast('篮满已放「暂存木案」，点行囊可腾挪', 'none');
     }
   }
 
@@ -1164,22 +1197,25 @@ export class SecretMarketScene implements Scene {
     this._settled = true;
     const result = KitchenManager.settleSecretMarket(this._run);
     AudioManager.play('recipe_paper');
+    if (result.needsFridgeUnpack && result.pendingHaul.length > 0) {
+      this._modal = { kind: 'fridge_unpack', result, sellUids: new Set<string>(), page: 0 };
+      this.relayout();
+      Platform.showToast('厨房冰箱满格！请腾出空位收好秘境鲜货', 'none');
+      return;
+    }
     this._modal = { kind: 'settlement', result };
     this.relayout();
-    const allFoods = [
-      ...result.foodsInFridge.map((f) => ({ defId: f.defId, qty: f.qty })),
-      ...result.foodsFolded.map((f) => ({ defId: f.defId, qty: f.qty })),
-    ];
-    if (allFoods.length > 0) {
-      playSecretLootFloats(this._fxLayer, allFoods, { startYRatio: 0.56 });
+    if (result.foodsInFridge.length > 0) {
+      playSecretLootFloats(this._fxLayer, result.foodsInFridge, { startYRatio: 0.56 });
     }
   }
 
   private _drawModal(modal: ActiveModal, onReady: () => void): void {
     const W = 680;
     const H = modal.kind === 'stall' ? 820
-      : modal.kind === 'satchel' ? 840
-      : modal.kind === 'settlement' ? 820
+      : modal.kind === 'satchel' ? 980
+      : modal.kind === 'fridge_unpack' ? 980
+      : modal.kind === 'settlement' ? 840
       : modal.kind === 'vault' ? 790
       : 680;
 
@@ -1190,7 +1226,11 @@ export class SecretMarketScene implements Scene {
       topBleed: 46,
       dimAlpha: 0.72,
       onDimTap: () => {
-        if (modal.kind === 'satchel' || modal.kind === 'detour') {
+        if (modal.kind === 'satchel') {
+          this._satchelSelectedUid = null;
+          this._modal = modal.returnTo ?? null;
+          this.relayout();
+        } else if (modal.kind === 'detour') {
           this._modal = null;
           this.relayout();
         }
@@ -1206,6 +1246,7 @@ export class SecretMarketScene implements Scene {
       : modal.kind === 'detour' ? modal.outcome.title
       : modal.kind === 'vault' ? '御膳暗库'
       : modal.kind === 'satchel' ? '秘境行囊'
+      : modal.kind === 'fridge_unpack' ? '冰箱腾格子'
       : '满载归家';
     drawPlaqueTitle(scene, plaqueTitle, W / 2, -46, 356);
 
@@ -1222,7 +1263,8 @@ export class SecretMarketScene implements Scene {
     else if (modal.kind === 'shrine') this._renderShrineModal(scene, inner, modal, onReady);
     else if (modal.kind === 'detour') this._renderDetourModal(scene, inner, modal.outcome, onReady);
     else if (modal.kind === 'vault') this._renderVaultModal(scene, inner, modal, onReady);
-    else if (modal.kind === 'satchel') this._renderSatchelModal(scene, inner, onReady);
+    else if (modal.kind === 'satchel') this._renderSatchelModal(scene, inner, modal, onReady);
+    else if (modal.kind === 'fridge_unpack') this._renderFridgeUnpackModal(scene, inner, modal, onReady);
     else this._renderSettlementModal(scene, inner, modal.result, onReady);
   }
 
@@ -1267,8 +1309,8 @@ export class SecretMarketScene implements Scene {
       });
       AudioManager.play(prize.kind === 'secret_food' ? 'recipe_paper' : prize.kind === 'dud' ? 'ui_deny' : 'event_pop');
       if (prize.defId) {
-        const msg = added.overflowCoins > 0
-          ? `开出${formatSecretFoodToast(prize.defId, 1)}（行囊格满折算 +${added.overflowCoins} 通宝）`
+        const msg = added.stagedFoods > 0
+          ? `开出${formatSecretFoodToast(prize.defId, 1)}（篮满已放暂存木案）`
           : `开出${formatSecretFoodToast(prize.defId, 1)}！`;
         Platform.showToast(msg, 'success');
       } else {
@@ -1532,8 +1574,8 @@ export class SecretMarketScene implements Scene {
             const added = addRewardsToSecretRun(run, { foods: [{ defId: deal.defId, qty: 1 }] });
             hitDefId = deal.defId;
             AudioManager.play('recipe_paper');
-            const msg = added.overflowCoins > 0
-              ? `拍下${formatSecretFoodToast(deal.defId, 1)}（行囊格满折算 +${added.overflowCoins} 通宝）`
+            const msg = added.stagedFoods > 0
+              ? `拍下${formatSecretFoodToast(deal.defId, 1)}（篮满已放暂存木案）`
               : `拍下${formatSecretFoodToast(deal.defId, 1)}！`;
             Platform.showToast(msg, 'success');
           } else {
@@ -1545,8 +1587,8 @@ export class SecretMarketScene implements Scene {
             });
             hitDefId = gRes.defId;
             AudioManager.play(gRes.tier === 'jackpot' ? 'recipe_paper' : gRes.tier === 'bust' ? 'ui_deny' : 'event_pop');
-            const msg = added.overflowCoins > 0
-              ? `${gRes.toast}（行囊格满折算 +${added.overflowCoins} 通宝）`
+            const msg = added.stagedFoods > 0
+              ? `${gRes.toast}（篮满已放暂存木案）`
               : gRes.toast;
             Platform.showToast(msg, gRes.tier === 'bust' ? 'none' : 'success');
           }
@@ -1659,8 +1701,8 @@ export class SecretMarketScene implements Scene {
             foods: best.defId ? [{ defId: best.defId, qty: 1 }] : undefined,
           });
           AudioManager.play('recipe_paper');
-          const msg = added.overflowCoins > 0
-            ? `换得上上签！${best.desc}（行囊满格折算 +${added.overflowCoins} 通宝）`
+          const msg = added.stagedFoods > 0
+            ? `换得上上签！${best.desc}（篮满已放暂存木案）`
             : `换得上上签！${best.desc}`;
           Platform.showToast(msg, 'success');
           this.relayout();
@@ -1816,7 +1858,7 @@ export class SecretMarketScene implements Scene {
         : nextChest.food
           ? formatSecretFoodToast(nextChest.food.defId, nextChest.food.qty)
           : '通宝';
-      const ovStr = added.overflowCoins > 0 ? `（行囊格满折算 +${added.overflowCoins} 通宝）` : '';
+      const ovStr = added.stagedFoods > 0 ? '（篮满已放暂存木案）' : '';
       Platform.showToast(`再撬暗库宝箱：+${nextChest.coins}通宝 & ${hitStr}${ovStr}！`, 'success');
       this.relayout();
       if (nextChest.food) {
@@ -1884,54 +1926,191 @@ export class SecretMarketScene implements Scene {
       }
     }
 
-    const done = makeSlicedButton({
-      label: '满载收工 · 统一结算',
-      width: 310,
-      height: 62,
-      skin: 'olive',
-      fontSize: 24,
-      onReady,
-    });
-    done.position.set(box.x + (box.w - 310) / 2, box.y + box.h - 70);
-    done.on('pointertap', () => this._finishAndSettle());
-    scene.addChild(done);
+    if (run.staging.length > 0) {
+      const sortBtn = makeSlicedButton({
+        label: `整理行囊(暂存${run.staging.length})`,
+        width: 248,
+        height: 62,
+        skin: 'gold',
+        textColor: 0x3B1F08,
+        fontSize: 21,
+        onReady,
+      });
+      sortBtn.position.set(box.x + 12, box.y + box.h - 70);
+      sortBtn.on('pointertap', () => {
+        AudioManager.play('ui_open');
+        this._satchelSelectedUid = run.staging[0]?.uid ?? null;
+        this._modal = { kind: 'satchel', returnTo: modal };
+        this.relayout();
+      });
+      scene.addChild(sortBtn);
+
+      const done = makeSlicedButton({
+        label: '满载收工结算',
+        width: 264,
+        height: 62,
+        skin: 'olive',
+        fontSize: 22,
+        onReady,
+      });
+      done.position.set(box.x + box.w - 276, box.y + box.h - 70);
+      done.on('pointertap', () => this._finishAndSettle());
+      scene.addChild(done);
+    } else {
+      const done = makeSlicedButton({
+        label: '满载收工 · 统一结算',
+        width: 310,
+        height: 62,
+        skin: 'olive',
+        fontSize: 24,
+        onReady,
+      });
+      done.position.set(box.x + (box.w - 310) / 2, box.y + box.h - 70);
+      done.on('pointertap', () => this._finishAndSettle());
+      scene.addChild(done);
+    }
   }
 
   private _renderSatchelModal(
     scene: PIXI.Container,
     box: { x: number; y: number; w: number; h: number },
+    modal: Extract<ActiveModal, { kind: 'satchel' }>,
     onReady: () => void,
   ): void {
     const run = this._run!;
+    const basket = run.basket;
+    const z = secretSatchelZoneStats(run);
     const used = secretSatchelUsedCells(run);
     const total = secretSatchelTotalCells(run);
-    const cols = run.satchelCols;
-    const rows = run.satchelRows;
 
-    // 顶部容量条：对齐普通菜场竹篮的占格体验
+    // 1. 顶部汇总行（左右内缩 30px，完全避开宣纸四角铜钉）
+    const headL = box.x + 30;
+    const headR = box.x + box.w - 30;
     const capTxt = makeText(
       'heading',
-      `行囊占格：${used}/${total} 格（共 ${run.satchelItems.length} 件）`,
+      `已装 ${basket.items.length} 件 · 占 ${used}/${total} 格`,
       used >= total ? SCENE_INK.red : SCENE_INK.ink,
-      { size: 22 },
+      { size: 21 },
     );
-    capTxt.position.set(box.x + 6, box.y + 4);
+    capTxt.position.set(headL, box.y + 4);
+    fitTextWidth(capTxt, 310);
     scene.addChild(capTxt);
 
-    const ruleTxt = makeText('caption', '珍稀占格更多 · 满格折通宝', SCENE_INK.muted, {
-      size: 17,
+    const shareTxt = makeText('caption', '共用菜场干湿竹篮', SCENE_INK.muted, {
+      size: 16,
       fontWeight: '700',
     });
-    ruleTxt.anchor.set(1, 0);
-    ruleTxt.position.set(box.x + box.w - 6, box.y + 8);
-    scene.addChild(ruleTxt);
+    shareTxt.anchor.set(1, 0);
+    shareTxt.position.set(headR, box.y + 8);
+    scene.addChild(shareTxt);
 
-    // 6×4 真实占位网格
-    const cell = Math.min(88, Math.floor((box.w - 20) / cols));
-    const gridW = cols * cell;
-    const gridH = rows * cell;
+    // 2. 干 / 湿 / 通放 分区图例条
+    const legY = box.y + 36;
+    const wetBadge = new PIXI.Graphics();
+    wetBadge.lineStyle(1.4, 0x3D7DA3, 0.9);
+    wetBadge.beginFill(0xDFF1FC, 0.96);
+    wetBadge.drawRoundedRect(box.x + 4, legY, 166, 28, 14);
+    wetBadge.endFill();
+    scene.addChild(wetBadge);
+    const wetLbl = makeText('caption', `湿区 ${z.wetUsed}/${z.wetTotal} 格`, 0x1D577A, {
+      size: 16,
+      fontWeight: '800',
+    });
+    wetLbl.anchor.set(0.5);
+    wetLbl.position.set(box.x + 4 + 83, legY + 14);
+    scene.addChild(wetLbl);
+
+    const dryBadge = new PIXI.Graphics();
+    dryBadge.lineStyle(1.4, 0xA8763C, 0.9);
+    dryBadge.beginFill(0xF8EBD0, 0.96);
+    dryBadge.drawRoundedRect(box.x + 178, legY, 166, 28, 14);
+    dryBadge.endFill();
+    scene.addChild(dryBadge);
+    const dryLbl = makeText('caption', `干区 ${z.dryUsed}/${z.dryTotal} 格`, 0x6E4218, {
+      size: 16,
+      fontWeight: '800',
+    });
+    dryLbl.anchor.set(0.5);
+    dryLbl.position.set(box.x + 178 + 83, legY + 14);
+    scene.addChild(dryLbl);
+
+    if (basket.flexUnlocked) {
+      const flexBadge = new PIXI.Graphics();
+      flexBadge.lineStyle(1.4, 0xC98820, 0.92);
+      flexBadge.beginFill(0xFFF3CE, 0.98);
+      flexBadge.drawRoundedRect(box.x + 352, legY, box.w - 356, 28, 14);
+      flexBadge.endFill();
+      scene.addChild(flexBadge);
+      const flexLbl = makeText('caption', `竹屉通放 ${z.flexUsed}/${z.flexTotal} 格`, 0x8C520A, {
+        size: 16,
+        fontWeight: '800',
+      });
+      flexLbl.anchor.set(0.5);
+      flexLbl.position.set(box.x + 352 + (box.w - 356) / 2, legY + 14);
+      scene.addChild(flexLbl);
+    } else {
+      const tipTag = makeText('caption', '蓝格放海鲜 · 棕格放山珍', SCENE_INK.soft, {
+        size: 15,
+        fontWeight: '700',
+      });
+      tipTag.anchor.set(1, 0.5);
+      tipTag.position.set(box.x + box.w - 4, legY + 14);
+      scene.addChild(tipTag);
+    }
+
+    // 3. 顶部广告加层条（未解锁通放竹屉时，与普通菜场一致可看广告添一层干湿通放格）
+    let gridAreaTop = legY + 36;
+    if (!basket.flexUnlocked) {
+      const flexBtn = makeAdButton({
+        label: `添一层竹屉 · 干湿通放 (+${basket.cols}格)`,
+        width: box.w - 8,
+        height: 40,
+        skin: 'gold',
+        textColor: 0x3B1F08,
+        onReady,
+      });
+      flexBtn.position.set(box.x + 4, legY + 34);
+      flexBtn.on('pointertap', () => {
+        if (this._adBusy || basket.flexUnlocked) return;
+        this._adBusy = true;
+        Platform.showRewardedVideo('activity', () => {
+          this._adBusy = false;
+          const res = unlockSecretBasketFlex(run);
+          if (res.unlocked) {
+            AudioManager.play('ui_open');
+            const extra = res.placedFromStaging > 0
+              ? `，并自动装入 ${res.placedFromStaging} 件暂存鲜货！`
+              : '，干湿都能放！';
+            Platform.showToast(`多了一层竹屉${extra}`, 'success');
+            this.relayout();
+          }
+        }, () => { this._adBusy = false; });
+      });
+      scene.addChild(flexBtn);
+      gridAreaTop = legY + 82;
+    }
+
+    // 底部自下而上锚定，确保任意等级竹篮（Lv.0~15）都绝不溢出遮挡
+    const btnY = box.y + box.h - 60;
+    const infoH = 112;
+    const infoY = btnY - 10 - infoH;
+    const stageH = 152;
+    const stageY = infoY - 12 - stageH;
+    const gridAreaBottom = stageY - 12;
+
+    // 4. 干湿分区真实竹篮网格（共享玩家当前解锁的菜篮 + 泡沫箱尺寸）
+    const startRow = basket.flexUnlocked ? 0 : 1;
+    const visRows = Math.max(1, basket.rows - startRow);
+    const maxGridW = box.w - 22;
+    const maxGridH = Math.max(120, gridAreaBottom - gridAreaTop - 20);
+    const cell = Math.max(
+      24,
+      Math.min(72, Math.floor(maxGridW / basket.cols), Math.floor(maxGridH / visRows)),
+    );
+    const gridW = basket.cols * cell;
+    const gridH = visRows * cell;
     const gridX = box.x + Math.round((box.w - gridW) / 2);
-    const gridY = box.y + 52;
+    const gridY = gridAreaTop + Math.round((gridAreaBottom - gridAreaTop - gridH) / 2);
 
     const tray = new PIXI.Graphics();
     tray.lineStyle(2.4, 0x8A633C, 0.92);
@@ -1940,24 +2119,41 @@ export class SecretMarketScene implements Scene {
     tray.endFill();
     scene.addChild(tray);
 
-    for (let gy = 0; gy < rows; gy++) {
-      for (let gx = 0; gx < cols; gx++) {
+    for (let gy = startRow; gy < basket.rows; gy++) {
+      for (let gx = 0; gx < basket.cols; gx++) {
+        const kind = basketCellKind(basket, gx, gy);
+        if (kind === 'none') continue;
         const g = new PIXI.Graphics();
-        drawItemSlotBox(g, gridX + gx * cell, gridY + gy * cell, cell - 3, cell - 3, {
-          radius: 9,
+        drawItemSlotBox(g, gridX + gx * cell, gridY + (gy - startRow) * cell, cell - 3, cell - 3, {
+          radius: cell >= 42 ? 8 : 5,
           empty: true,
-          zoneTone: 'flex',
+          zoneTone: kind,
         });
         g.eventMode = 'none';
         scene.addChild(g);
       }
     }
 
-    if (run.satchelItems.length === 0) {
-      const empty = makeText('body', '行囊空空，快点脚下的路线卡片探索晨雾秘境吧！', SCENE_INK.soft, {
-        size: 21,
+    // 干湿区清晰分割线（泡沫箱湿区 | 竹篮干区）
+    if (basket.wetCols > 0 && basket.wetCols < basket.cols) {
+      const divX = gridX + basket.wetCols * cell - 1.5;
+      const divTop = gridY + (basket.flexUnlocked ? cell : 0) + 2;
+      const divBot = gridY + gridH - 4;
+      if (divBot > divTop) {
+        const sep = new PIXI.Graphics();
+        sep.lineStyle(2.5, 0x5B7B8C, 0.72);
+        sep.moveTo(divX, divTop);
+        sep.lineTo(divX, divBot);
+        sep.eventMode = 'none';
+        scene.addChild(sep);
+      }
+    }
+
+    if (basket.items.length === 0) {
+      const empty = makeText('body', '干湿竹篮空着呢，快沿迷雾路线拾珍吧！', SCENE_INK.soft, {
+        size: 20,
         wordWrap: true,
-        wordWrapWidth: gridW - 40,
+        wordWrapWidth: Math.max(220, gridW - 24),
         align: 'center',
         stroke: 0xFFF8EA,
         strokeWidth: 4,
@@ -1966,60 +2162,216 @@ export class SecretMarketScene implements Scene {
       empty.position.set(gridX + gridW / 2, gridY + gridH / 2);
       scene.addChild(empty);
     } else {
-      for (const it of run.satchelItems) {
-        scene.addChild(this._makeSatchelTile(it, gridX, gridY, cell));
+      for (const it of basket.items) {
+        scene.addChild(this._makeSatchelTile(it, gridX, gridY - startRow * cell, cell));
       }
     }
 
-    // 中部已选食材详情卡 / 规则说明
-    const infoY = gridY + gridH + 22;
-    const infoH = 136;
-    const sel = run.satchelItems.find((x) => x.uid === this._satchelSelectedUid) ?? null;
+    // 5. 「暂存木案」临时存放区（篮满或干/湿区满时溢出食材暂放此处，玩家可自由取舍）
+    const stageBg = new PIXI.Graphics();
+    stageBg.lineStyle(2, run.staging.length > 0 ? 0xC83E26 : 0xB8986E, 0.92);
+    stageBg.beginFill(run.staging.length > 0 ? 0xFFF3E2 : 0xF7EEDB, 0.97);
+    stageBg.drawRoundedRect(box.x, stageY, box.w, stageH, 14);
+    stageBg.endFill();
+    scene.addChild(stageBg);
+
+    const stageTitle = makeText(
+      'heading',
+      `暂存木案（待决定 ${run.staging.length} 件）`,
+      run.staging.length > 0 ? SCENE_INK.red : SCENE_INK.ink,
+      { size: 19 },
+    );
+    stageTitle.position.set(box.x + 14, stageY + 10);
+    scene.addChild(stageTitle);
+
+    const stageRule = makeText('caption', '收工仍装不下则自动折通宝', SCENE_INK.muted, {
+      size: 15,
+      fontWeight: '700',
+    });
+    stageRule.anchor.set(1, 0);
+    stageRule.position.set(box.x + box.w - 14, stageY + 13);
+    scene.addChild(stageRule);
+
+    if (run.staging.length === 0) {
+      const stEmpty = makeText(
+        'body',
+        '暂存木案空空如也～篮满或对应干/湿区满时，新得鲜货会先放这里等你取舍。',
+        SCENE_INK.soft,
+        { size: 17, wordWrap: true, wordWrapWidth: box.w - 40, align: 'center' },
+      );
+      stEmpty.anchor.set(0.5);
+      stEmpty.position.set(box.x + box.w / 2, stageY + 92);
+      scene.addChild(stEmpty);
+    } else {
+      const perPage = 5;
+      const totalPages = Math.max(1, Math.ceil(run.staging.length / perPage));
+      this._stagingPage = Math.max(0, Math.min(this._stagingPage, totalPages - 1));
+      const slice = run.staging.slice(this._stagingPage * perPage, (this._stagingPage + 1) * perPage);
+      const cardW = 94;
+      const cardH = 98;
+      const cardGap = 10;
+      const rowW = slice.length * cardW + (slice.length - 1) * cardGap;
+      const rowX = box.x + Math.round((box.w - rowW) / 2);
+      const rowY = stageY + 42;
+      slice.forEach((st, idx) => {
+        scene.addChild(this._makeStagingCard(st, rowX + idx * (cardW + cardGap), rowY, cardW, cardH));
+      });
+
+      if (totalPages > 1) {
+        const pager = makeText('caption', `${this._stagingPage + 1}/${totalPages}`, SCENE_INK.ink, {
+          size: 15,
+          fontWeight: '800',
+        });
+        pager.anchor.set(0.5, 0.5);
+        pager.position.set(box.x + box.w - 58, stageY + 22);
+        scene.addChild(pager);
+
+        const mkArrow = (sym: string, ax: number, delta: number): void => {
+          const hit = new PIXI.Container();
+          hit.position.set(ax, stageY + 8);
+          const bg = new PIXI.Graphics();
+          bg.beginFill(0xEAD8B8, 0.95);
+          bg.lineStyle(1.4, 0x8A633C, 0.9);
+          bg.drawRoundedRect(0, 0, 26, 26, 6);
+          bg.endFill();
+          hit.addChild(bg);
+          const t = makeText('heading', sym, SCENE_INK.ink, { size: 15 });
+          t.anchor.set(0.5);
+          t.position.set(13, 13);
+          hit.addChild(t);
+          hit.eventMode = 'static';
+          hit.cursor = 'pointer';
+          hit.hitArea = new PIXI.Rectangle(0, 0, 26, 26);
+          bindUiClick(hit);
+          hit.on('pointertap', () => {
+            this._stagingPage = (this._stagingPage + delta + totalPages) % totalPages;
+            this.relayout();
+          });
+          scene.addChild(hit);
+        };
+        mkArrow('‹', box.x + box.w - 102, -1);
+        mkArrow('›', box.x + box.w - 40, 1);
+        stageRule.visible = false;
+      }
+    }
+
+    // 6. 已选食材详情与操作卡（支持篮内「丢弃腾格」或暂存区「装入竹篮 / 丢弃」）
+    const selBasket = basket.items.find((x) => x.uid === this._satchelSelectedUid) ?? null;
+    const selStaging = !selBasket
+      ? (run.staging.find((x) => x.uid === this._satchelSelectedUid) ?? null)
+      : null;
+    const selDefId = selBasket?.defId ?? selStaging?.defId ?? null;
 
     const infoBg = new PIXI.Graphics();
-    infoBg.lineStyle(2, sel ? rarityStyleOf(itemVisualTier(sel.defId)).frame : 0xC6B28D, 0.9);
+    infoBg.lineStyle(2, selDefId ? rarityStyleOf(itemVisualTier(selDefId)).frame : 0xC6B28D, 0.9);
     infoBg.beginFill(0xFFF9EC, 0.98);
     infoBg.drawRoundedRect(box.x, infoY, box.w, infoH, 14);
     infoBg.endFill();
     scene.addChild(infoBg);
 
-    if (sel) {
-      const def = getItem(sel.defId);
-      const tier = itemVisualTier(sel.defId);
+    if (selBasket) {
+      const def = getItem(selBasket.defId);
+      const tier = itemVisualTier(selBasket.defId);
       const style = rarityStyleOf(tier);
-      const disp = makeSecretFoodDisplay({ defId: sel.defId, size: 84, showSeal: true });
-      disp.position.set(box.x + 56, infoY + infoH / 2);
+      const disp = makeSecretFoodDisplay({ defId: selBasket.defId, size: 74, showSeal: true });
+      disp.position.set(box.x + 50, infoY + infoH / 2);
       scene.addChild(disp);
 
       const titleStr = tier === 'common' ? def.name : `${rarityTierLabel(tier)} · ${def.name}`;
-      const t = makeText('heading', titleStr, style.ink, { size: 24 });
-      t.position.set(box.x + 114, infoY + 24);
-      fitTextWidth(t, box.w - 280);
+      const t = makeText('heading', titleStr, style.ink, { size: 22 });
+      t.position.set(box.x + 100, infoY + 18);
+      fitTextWidth(t, box.w - 266);
       scene.addChild(t);
 
+      const zoneName = def.zone === 'wet' ? '湿区海鲜' : '干区食材';
       const sub = makeText(
         'body',
-        `占用 ${def.w}×${def.h}（${itemArea(sel.defId)} 格）\n收工后带回小厨入冰箱`,
+        `${zoneName} · 占 ${def.w}×${def.h}（${itemArea(selBasket.defId)}格）\n在竹篮中 · 收工后送入厨房冰箱`,
         SCENE_INK.soft,
-        { size: 18 },
+        { size: 17 },
       );
-      sub.position.set(box.x + 114, infoY + 60);
+      sub.position.set(box.x + 100, infoY + 50);
       scene.addChild(sub);
 
       const dropBtn = makeSlicedButton({
         label: '丢弃腾格',
-        width: 144,
-        height: 50,
+        width: 140,
+        height: 48,
         skin: 'terracotta',
-        fontSize: 20,
+        fontSize: 19,
         onReady,
       });
-      dropBtn.position.set(box.x + box.w - 158, infoY + (infoH - 50) / 2);
+      dropBtn.position.set(box.x + box.w - 152, infoY + (infoH - 48) / 2);
       dropBtn.on('pointertap', () => {
-        if (discardSecretSatchelItem(run, sel.uid)) {
-          this._satchelSelectedUid = null;
+        if (discardSecretSatchelItem(run, selBasket.uid)) {
+          this._satchelSelectedUid = run.staging[0]?.uid ?? null;
           AudioManager.play('ui_click');
-          Platform.showToast(`已丢弃 ${def.name}，腾出 ${itemArea(sel.defId)} 格`, 'none');
+          Platform.showToast(`已丢弃 ${def.name}，腾出 ${itemArea(selBasket.defId)} 格`, 'none');
+          this.relayout();
+        }
+      });
+      scene.addChild(dropBtn);
+    } else if (selStaging) {
+      const def = getItem(selStaging.defId);
+      const tier = itemVisualTier(selStaging.defId);
+      const style = rarityStyleOf(tier);
+      const disp = makeSecretFoodDisplay({ defId: selStaging.defId, size: 74, showSeal: true });
+      disp.position.set(box.x + 50, infoY + infoH / 2);
+      scene.addChild(disp);
+
+      const titleStr = tier === 'common' ? def.name : `${rarityTierLabel(tier)} · ${def.name}`;
+      const t = makeText('heading', `[暂存] ${titleStr}`, style.ink, { size: 21 });
+      t.position.set(box.x + 100, infoY + 18);
+      fitTextWidth(t, box.w - 310);
+      scene.addChild(t);
+
+      const zoneName = def.zone === 'wet' ? '需湿区/竹屉' : '需干区/竹屉';
+      const sub = makeText(
+        'body',
+        `${zoneName} · 占 ${def.w}×${def.h}（${itemArea(selStaging.defId)}格）\n腾出对应格子后即可装入竹篮`,
+        SCENE_INK.soft,
+        { size: 16 },
+      );
+      sub.position.set(box.x + 100, infoY + 50);
+      scene.addChild(sub);
+
+      const putBtn = makeSlicedButton({
+        label: '装入竹篮',
+        width: 118,
+        height: 46,
+        skin: 'olive',
+        fontSize: 18,
+        onReady,
+      });
+      putBtn.position.set(box.x + box.w - 208, infoY + (infoH - 46) / 2);
+      putBtn.on('pointertap', () => {
+        const res = moveSecretStagingToBasket(run, selStaging.uid);
+        if (res.ok) {
+          this._satchelSelectedUid = run.staging[0]?.uid ?? null;
+          AudioManager.play('recipe_paper');
+          Platform.showToast(`已将 ${def.name} 装入竹篮！`, 'success');
+          this.relayout();
+        } else {
+          AudioManager.play('ui_deny');
+          Platform.showToast(res.reason, 'none');
+        }
+      });
+      scene.addChild(putBtn);
+
+      const dropBtn = makeSlicedButton({
+        label: '弃',
+        width: 72,
+        height: 46,
+        skin: 'terracotta',
+        fontSize: 18,
+        onReady,
+      });
+      dropBtn.position.set(box.x + box.w - 82, infoY + (infoH - 46) / 2);
+      dropBtn.on('pointertap', () => {
+        if (discardSecretSatchelItem(run, selStaging.uid)) {
+          this._satchelSelectedUid = run.staging[0]?.uid ?? null;
+          AudioManager.play('ui_click');
+          Platform.showToast(`已放弃暂存的 ${def.name}`, 'none');
           this.relayout();
         }
       });
@@ -2027,54 +2379,130 @@ export class SecretMarketScene implements Scene {
     } else {
       const tip = makeText(
         'body',
-        '点击格内食材可查看品阶与占格，或丢弃寻常菜蔬为稀世珍品腾格。\n寻常鲜菜占 1~2 格 · 秘境珍品占 2×2~2×3 格 · 极品和牛/龙虾占 3×2 格',
+        '点击篮内食材可「丢弃腾格」，点击暂存木案食材可「装入竹篮」。\n点「一键码齐」会自动规整干湿格，并优先把暂存珍货收进篮中！',
         SCENE_INK.soft,
-        { size: 18, wordWrap: true, wordWrapWidth: box.w - 32, align: 'center' },
+        { size: 17, wordWrap: true, wordWrapWidth: box.w - 32, align: 'center' },
       );
       tip.anchor.set(0.5);
       tip.position.set(box.x + box.w / 2, infoY + infoH / 2);
       scene.addChild(tip);
     }
 
-    // 底部按钮：一键整理 + 继续探索
-    const btnY = box.y + box.h - 68;
+    // 7. 底部按钮：一键码齐 + 继续探索 / 返回暗库
     const packBtn = makeSlicedButton({
-      label: '一键整理',
+      label: '一键码齐',
       width: 246,
-      height: 58,
+      height: 56,
       skin: 'gold',
       textColor: 0x3B1F08,
-      fontSize: 23,
+      fontSize: 22,
       onReady,
     });
     packBtn.position.set(box.x + 8, btnY);
     packBtn.on('pointertap', () => {
-      repackSecretSatchelInPlace(run);
+      const r = repackSecretSatchelInPlace(run, selStaging?.uid ?? null);
       AudioManager.play('ui_click');
-      Platform.showToast('行囊已按占格自动码齐！', 'success');
+      if (r.placedFromStaging > 0) {
+        this._satchelSelectedUid = run.staging[0]?.uid ?? null;
+        Platform.showToast(`码齐成功！顺手装入 ${r.placedFromStaging} 件暂存鲜货`, 'success');
+      } else {
+        Platform.showToast('干湿竹篮已按占格自动码齐！', 'success');
+      }
       this.relayout();
     });
     scene.addChild(packBtn);
 
     const ok = makeSlicedButton({
-      label: '继续探索',
+      label: modal.returnTo ? '返回暗库' : '继续探索',
       width: 268,
-      height: 58,
+      height: 56,
       skin: 'olive',
-      fontSize: 23,
+      fontSize: 22,
       onReady,
     });
     ok.position.set(box.x + box.w - 276, btnY);
     ok.on('pointertap', () => {
       this._satchelSelectedUid = null;
-      this._modal = null;
+      this._modal = modal.returnTo ?? null;
       this.relayout();
     });
     scene.addChild(ok);
   }
 
+  private _makeStagingCard(
+    st: SecretStagingItem,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): PIXI.Container {
+    const def = getItem(st.defId);
+    const tier = itemVisualTier(st.defId);
+    const style = rarityStyleOf(tier);
+    const selected = this._satchelSelectedUid === st.uid;
+
+    const card = new PIXI.Container();
+    card.position.set(x, y);
+
+    const bg = new PIXI.Graphics();
+    bg.lineStyle(selected ? 3 : 2, selected ? 0xD89829 : tier !== 'common' ? style.frame : 0xB8986E, 0.96);
+    bg.beginFill(selected ? 0xFFF5D4 : 0xFFFDF7, 0.98);
+    bg.drawRoundedRect(0, 0, w, h, 10);
+    bg.endFill();
+    card.addChild(bg);
+
+    const tex = itemLookTexture(st.defId, 'clean');
+    if (isTextureReady(tex)) {
+      const sp = new PIXI.Sprite(tex);
+      fitSpriteInBox(sp, w - 26, h - 38);
+      sp.anchor.set(0.5);
+      sp.position.set(w / 2, h / 2 - 8);
+      sp.eventMode = 'none';
+      card.addChild(sp);
+      attachSpriteContour(card, sp, tier, { selected, thicknessScale: 0.78 });
+    }
+
+    // 左上角 干/湿 微标
+    const isWet = def.zone === 'wet';
+    const zTag = new PIXI.Graphics();
+    zTag.beginFill(isWet ? 0x2F78A8 : 0x9C682F, 0.92);
+    zTag.drawRoundedRect(4, 4, 22, 18, 5);
+    zTag.endFill();
+    card.addChild(zTag);
+    const zTxt = makeText('caption', isWet ? '湿' : '干', 0xFFFDF8, { size: 12, fontWeight: '800' });
+    zTxt.anchor.set(0.5);
+    zTxt.position.set(15, 13);
+    card.addChild(zTxt);
+
+    // 右上角 占格尺寸
+    const szTxt = makeText('caption', `${def.w}×${def.h}`, SCENE_INK.soft, { size: 12, fontWeight: '800' });
+    szTxt.anchor.set(1, 0);
+    szTxt.position.set(w - 5, 4);
+    card.addChild(szTxt);
+
+    // 底部名称
+    const nm = makeText('caption', def.name, tier !== 'common' ? style.ink : SCENE_INK.ink, {
+      size: 13,
+      fontWeight: '800',
+    });
+    nm.anchor.set(0.5, 1);
+    fitTextWidth(nm, w - 8);
+    nm.position.set(w / 2, h - 4);
+    card.addChild(nm);
+
+    card.eventMode = 'static';
+    card.cursor = 'pointer';
+    card.hitArea = new PIXI.Rectangle(0, 0, w, h);
+    bindUiClick(card);
+    card.on('pointertap', () => {
+      this._satchelSelectedUid = selected ? null : st.uid;
+      this.relayout();
+    });
+    return card;
+  }
+
   private _makeSatchelTile(
-    it: SecretSatchelPlacement,
+    it: BasketItem,
     gridX: number,
     gridY: number,
     cell: number,
@@ -2093,7 +2521,7 @@ export class SecretMarketScene implements Scene {
     const baseRarity: Rarity = tier === 'god' || tier === 'mythic' ? 'legendary' : tier;
     const bg = new PIXI.Graphics();
     drawItemSlotBox(bg, 0, 0, tileW, tileH, {
-      radius: 10,
+      radius: cell >= 42 ? 10 : 6,
       rarity: baseRarity,
       selected: false,
       medallion: tier === 'common' && Math.min(tileW, tileH) >= 48 && Math.abs(tileW - tileH) < 16,
@@ -2101,38 +2529,40 @@ export class SecretMarketScene implements Scene {
     if (tier !== 'common') {
       bg.lineStyle(0);
       bg.beginFill(style.cell, selected ? 0.24 : 0.16);
-      bg.drawRoundedRect(2, 2, tileW - 4, Math.max(8, tileH - 5), 8);
+      bg.drawRoundedRect(2, 2, tileW - 4, Math.max(8, tileH - 5), cell >= 42 ? 8 : 5);
       bg.endFill();
-      drawRarityFrame(bg, 1, 1, tileW - 2, tileH - 2, tier, { radius: 9, thick: true });
+      drawRarityFrame(bg, 1, 1, tileW - 2, tileH - 2, tier, { radius: cell >= 42 ? 9 : 6, thick: true });
     }
     if (selected) {
       const selRim = tier === 'common' ? 0xD89829 : style.frame;
       bg.lineStyle(3, selRim, 1);
-      bg.drawRoundedRect(0.5, 0.5, tileW - 1, tileH - 1, 10);
+      bg.drawRoundedRect(0.5, 0.5, tileW - 1, tileH - 1, cell >= 42 ? 10 : 6);
       bg.lineStyle(1.4, 0xFFFDF8, 0.92);
-      bg.drawRoundedRect(3, 3, Math.max(4, tileW - 6), Math.max(4, tileH - 6), 8);
+      bg.drawRoundedRect(3, 3, Math.max(4, tileW - 6), Math.max(4, tileH - 6), cell >= 42 ? 8 : 5);
     }
     root.addChild(bg);
 
     const tex = itemLookTexture(it.defId, 'clean');
     if (isTextureReady(tex)) {
       const icon = new PIXI.Sprite(tex);
+      const pad = Math.min(12, Math.max(4, Math.floor(cell * 0.18)));
       if (it.rot === 1) {
-        fitSpriteInBox(icon, tileH - 12, tileW - 12);
+        fitSpriteInBox(icon, Math.max(12, tileH - pad), Math.max(12, tileW - pad));
         icon.rotation = Math.PI / 2;
       } else {
-        fitSpriteInBox(icon, tileW - 12, tileH - 12);
+        fitSpriteInBox(icon, Math.max(12, tileW - pad), Math.max(12, tileH - pad));
       }
       icon.anchor.set(0.5);
       icon.position.set(tileW / 2, tileH / 2);
       icon.eventMode = 'none';
       root.addChild(icon);
-      attachSpriteContour(root, icon, tier, { selected, thicknessScale: 0.9 });
+      attachSpriteContour(root, icon, tier, { selected, thicknessScale: cell >= 48 ? 0.9 : 0.65 });
     }
 
-    if (tier !== 'common') {
-      const seal = makeRaritySeal(tier, 28, -0.06);
-      seal.position.set(17, 17);
+    if (tier !== 'common' && Math.min(tileW, tileH) >= 34) {
+      const sealSize = Math.min(28, Math.max(18, Math.floor(Math.min(tileW, tileH) * 0.36)));
+      const seal = makeRaritySeal(tier, sealSize, -0.06);
+      seal.position.set(sealSize * 0.62, sealSize * 0.62);
       root.addChild(seal);
     }
 
@@ -2145,6 +2575,359 @@ export class SecretMarketScene implements Scene {
       this.relayout();
     });
     return root;
+  }
+
+  private _collectKeptHaul(
+    haul: readonly ExtractedItem[],
+    preview: readonly FridgeItem[],
+    afterFridge: readonly FridgeItem[],
+    soldUids?: ReadonlySet<string>,
+  ): Array<{ defId: string; name: string; qty: number }> {
+    const previewUids = new Set(preview.map((p) => p.uid));
+    const afterUids = new Set(afterFridge.map((f) => f.uid));
+    const afterDefs = new Set(afterFridge.filter((f) => fridgeKind(f) === 'food').map((f) => f.defId));
+    const map = new Map<string, number>();
+    for (const h of haul) {
+      if (soldUids && soldUids.has(h.uid)) continue;
+      const kept = previewUids.has(h.uid) ? afterUids.has(h.uid) : afterDefs.has(h.defId);
+      if (kept) map.set(h.defId, (map.get(h.defId) ?? 0) + 1);
+    }
+    return [...map.entries()].map(([defId, qty]) => ({ defId, name: getItem(defId).name, qty }));
+  }
+
+  private _renderFridgeUnpackModal(
+    scene: PIXI.Container,
+    box: { x: number; y: number; w: number; h: number },
+    modal: Extract<ActiveModal, { kind: 'fridge_unpack' }>,
+    onReady: () => void,
+  ): void {
+    const save = KitchenManager.save;
+    const haul = KitchenManager.pendingHaul ?? modal.result.pendingHaul;
+    const preview = previewFridgeAfterHaul(save, haul);
+    const valid = new Set(preview.map((it) => it.uid));
+    for (const uid of [...modal.sellUids]) {
+      if (!valid.has(uid)) modal.sellUids.delete(uid);
+    }
+
+    const cap = fridgeCap(save);
+    const owned = new Set(save.fridge.map((it) => it.uid));
+    const need = Math.max(0, preview.length - cap);
+    const picked = modal.sellUids.size;
+    const remain = preview.length - picked;
+    const ready = remain <= cap;
+    const sellGold = preview.reduce(
+      (sum, it) => (modal.sellUids.has(it.uid) ? sum + fridgeItemPrice(it, save) : sum),
+      0,
+    );
+
+    // 1. 顶部容量与腾格进度（内缩避开铜钉）
+    const headL = box.x + 30;
+    const headR = box.x + box.w - 30;
+    const capTxt = makeText(
+      'heading',
+      `冰箱占格 ${remain} / ${cap}`,
+      ready ? SCENE_INK.green : SCENE_INK.red,
+      { size: 24 },
+    );
+    capTxt.position.set(headL, box.y + 4);
+    scene.addChild(capTxt);
+
+    if (picked > 0 && sellGold > 0) {
+      const gTxt = makeText('heading', `变现 +${sellGold} 金币`, SCENE_INK.gold, { size: 21 });
+      gTxt.anchor.set(1, 0);
+      gTxt.position.set(headR, box.y + 7);
+      scene.addChild(gTxt);
+    } else {
+      const nTxt = makeText('heading', `需腾 ${Math.max(0, need - picked)} 格`, SCENE_INK.red, { size: 21 });
+      nTxt.anchor.set(1, 0);
+      nTxt.position.set(headR, box.y + 7);
+      scene.addChild(nTxt);
+    }
+
+    const hint = makeText(
+      'body',
+      ready
+        ? '空位已够！点下方「确认入冰箱」，所有未选鲜货将直接入库'
+        : `点选要变现的旧食材，再腾 ${need - picked} 格即可收下全部秘境鲜货（标「新」为本趟收获）`,
+      ready ? SCENE_INK.soft : SCENE_INK.red,
+      { size: 17, wordWrap: true, wordWrapWidth: box.w - 12, align: 'center' },
+    );
+    hint.anchor.set(0.5, 0);
+    hint.position.set(box.x + box.w / 2, box.y + 38);
+    scene.addChild(hint);
+
+    drawInkDivider(scene, box.x + 8, box.y + 84, box.w - 16, 0.4);
+
+    // 2. 分页冰箱格子网格（4×4 = 16 格/页，确保 18/24/36+ 格冰箱都能完整浏览）
+    const cols = 4;
+    const rowsPerPage = 4;
+    const perPage = cols * rowsPerPage;
+    const totalPages = Math.max(1, Math.ceil(preview.length / perPage));
+    modal.page = Math.max(0, Math.min(modal.page, totalPages - 1));
+    const slice = preview.slice(modal.page * perPage, (modal.page + 1) * perPage);
+
+    const gapX = 8;
+    const gapY = 8;
+    const cellW = Math.floor((box.w - gapX * (cols - 1)) / cols);
+    const cellH = 122;
+    const gridX = box.x + Math.round((box.w - (cellW * cols + gapX * (cols - 1))) / 2);
+    const gridY = box.y + 94;
+
+    slice.forEach((it, idx) => {
+      const gx = gridX + (idx % cols) * (cellW + gapX);
+      const gy = gridY + Math.floor(idx / cols) * (cellH + gapY);
+      const isNew = !owned.has(it.uid);
+      const isSel = modal.sellUids.has(it.uid);
+      const isDish = fridgeKind(it) === 'dish';
+      const qty = fridgeItemQty(it);
+      const price = fridgeItemPrice(it, save);
+      const tier = isDish ? 'common' : itemVisualTier(it.defId);
+      const style = rarityStyleOf(tier);
+
+      const cellBox = new PIXI.Container();
+      cellBox.position.set(gx, gy);
+
+      const bg = new PIXI.Graphics();
+      const borderCol = isSel ? 0xC83E26 : isNew ? 0xD9821E : tier !== 'common' ? style.frame : 0xB8986E;
+      bg.lineStyle(isSel || isNew ? 2.6 : 1.6, borderCol, 0.95);
+      bg.beginFill(isSel ? 0xFBE4DE : isNew ? 0xFFF7E0 : 0xFFFBF2, 0.98);
+      bg.drawRoundedRect(0, 0, cellW, cellH, 11);
+      bg.endFill();
+      cellBox.addChild(bg);
+
+      const tex = isDish ? dishTexture(it.defId) : itemLookTexture(it.defId, 'clean');
+      if (isTextureReady(tex)) {
+        const sp = new PIXI.Sprite(tex);
+        fitSpriteInBox(sp, cellW - 36, 62);
+        sp.anchor.set(0.5);
+        sp.position.set(cellW / 2, 46);
+        if (isSel) sp.alpha = 0.48;
+        sp.eventMode = 'none';
+        cellBox.addChild(sp);
+        if (!isDish && !isSel) {
+          attachSpriteContour(cellBox, sp, tier, { thicknessScale: 0.72 });
+        }
+      }
+
+      if (isNew) {
+        const tag = new PIXI.Graphics();
+        tag.beginFill(0xC83E26, 0.96);
+        tag.drawRoundedRect(4, 4, 24, 20, 6);
+        tag.endFill();
+        cellBox.addChild(tag);
+        const tagTxt = makeText('caption', '新', 0xFFFDF8, { size: 13, fontWeight: '800' });
+        tagTxt.anchor.set(0.5);
+        tagTxt.position.set(16, 14);
+        cellBox.addChild(tagTxt);
+      }
+
+      if (qty > 1) {
+        const qTxt = makeText('number', `×${qty}`, SCENE_INK.ink, {
+          size: 15,
+          stroke: 0xFFFDF8,
+          strokeWidth: 3,
+        });
+        qTxt.anchor.set(1, 0);
+        qTxt.position.set(cellW - 6, 4);
+        cellBox.addChild(qTxt);
+      }
+
+      const nameTxt = makeText('caption', fridgeItemName(it), tier !== 'common' ? style.ink : SCENE_INK.ink, {
+        size: 14,
+        fontWeight: '800',
+      });
+      nameTxt.anchor.set(0.5, 0);
+      fitTextWidth(nameTxt, cellW - 8);
+      nameTxt.position.set(cellW / 2, 79);
+      cellBox.addChild(nameTxt);
+
+      const priceTxt = makeText('caption', `卖 ${price}金`, SCENE_INK.gold, {
+        size: 13,
+        fontWeight: '700',
+      });
+      priceTxt.anchor.set(0.5, 1);
+      priceTxt.position.set(cellW / 2, cellH - 4);
+      cellBox.addChild(priceTxt);
+
+      if (isSel) {
+        const stamp = makeSealStamp('卖出', 44, -0.14);
+        stamp.position.set(cellW / 2, 46);
+        cellBox.addChild(stamp);
+      }
+
+      cellBox.eventMode = 'static';
+      cellBox.cursor = 'pointer';
+      cellBox.hitArea = new PIXI.Rectangle(0, 0, cellW, cellH);
+      bindUiClick(cellBox);
+      cellBox.on('pointertap', () => {
+        if (modal.sellUids.has(it.uid)) modal.sellUids.delete(it.uid);
+        else modal.sellUids.add(it.uid);
+        this.relayout();
+      });
+      scene.addChild(cellBox);
+    });
+
+    // 3. 分页控制栏
+    const pageY = gridY + rowsPerPage * (cellH + gapY) + 4;
+    if (totalPages > 1) {
+      const prevBtn = makeSlicedButton({
+        label: '◀ 上一页',
+        width: 130,
+        height: 36,
+        skin: modal.page > 0 ? 'cream' : 'cream',
+        textColor: modal.page > 0 ? SCENE_INK.ink : SCENE_INK.muted,
+        fontSize: 16,
+        onReady,
+      });
+      prevBtn.position.set(box.x + 12, pageY);
+      prevBtn.on('pointertap', () => {
+        if (modal.page <= 0) return;
+        AudioManager.play('ui_click');
+        modal.page -= 1;
+        this.relayout();
+      });
+      scene.addChild(prevBtn);
+
+      const pageLbl = makeText('caption', `第 ${modal.page + 1} / ${totalPages} 页（共 ${preview.length} 格）`, SCENE_INK.soft, {
+        size: 16,
+        fontWeight: '700',
+      });
+      pageLbl.anchor.set(0.5, 0.5);
+      pageLbl.position.set(box.x + box.w / 2, pageY + 18);
+      scene.addChild(pageLbl);
+
+      const nextBtn = makeSlicedButton({
+        label: '下一页 ▶',
+        width: 130,
+        height: 36,
+        skin: 'cream',
+        textColor: modal.page < totalPages - 1 ? SCENE_INK.ink : SCENE_INK.muted,
+        fontSize: 16,
+        onReady,
+      });
+      nextBtn.position.set(box.x + box.w - 142, pageY);
+      nextBtn.on('pointertap', () => {
+        if (modal.page >= totalPages - 1) return;
+        AudioManager.play('ui_click');
+        modal.page += 1;
+        this.relayout();
+      });
+      scene.addChild(nextBtn);
+    }
+
+    // 4. 底部操作按钮（1.5倍街坊包圆 + 确认入冰箱）
+    const footY = box.y + box.h - 108;
+    drawInkDivider(scene, box.x + 8, footY, box.w - 16, 0.4);
+
+    const canVip = need > 0 && canUseDailyAd(save, 'unpack_vip');
+    const finishToSettlement = (kept: Array<{ defId: string; name: string; qty: number }>): void => {
+      modal.result.needsFridgeUnpack = false;
+      modal.result.foodsInFridge = kept;
+      modal.result.pendingHaul = [];
+      this._modal = { kind: 'settlement', result: modal.result };
+      this.relayout();
+      if (kept.length > 0) {
+        playSecretLootFloats(this._fxLayer, kept, { startYRatio: 0.56 });
+      }
+    };
+
+    const btnY = box.y + box.h - 64;
+    if (canVip) {
+      const tip = makeText('caption', '或请街坊 1.5 倍高价包圆最低价旧菜，稀世鲜货全部入冰箱：', SCENE_INK.muted, {
+        size: 15,
+        fontWeight: '700',
+      });
+      tip.anchor.set(0.5, 0);
+      tip.position.set(box.x + box.w / 2, footY + 10);
+      scene.addChild(tip);
+
+      const vipBtn = makeAdButton({
+        label: `1.5倍包圆余菜(${dailyAdLeft(save, 'unpack_vip')})`,
+        width: 286,
+        height: 58,
+        skin: 'gold',
+        textColor: 0x3B1F08,
+        onReady,
+      });
+      vipBtn.position.set(box.x + 6, btnY);
+      vipBtn.on('pointertap', () => {
+        if (this._adBusy) return;
+        this._adBusy = true;
+        Platform.showRewardedVideo('activity', () => {
+          this._adBusy = false;
+          const res = KitchenManager.vipUnpackOverflow();
+          if (res.error) return;
+          AudioManager.play('recipe_paper');
+          Platform.showToast(`街坊 1.5 倍包圆 ${res.soldCount} 格，入账 +${res.gained} 金！`, 'success');
+          finishToSettlement(this._collectKeptHaul(haul, preview, KitchenManager.save.fridge));
+        }, () => { this._adBusy = false; });
+      });
+      scene.addChild(vipBtn);
+
+      const okBtn = makeSlicedButton({
+        label: ready ? '确认入冰箱' : `还差 ${need - picked} 格`,
+        width: 256,
+        height: 58,
+        skin: ready ? 'olive' : 'cream',
+        textColor: ready ? 0xFFF8EC : SCENE_INK.muted,
+        fontSize: 21,
+        onReady,
+      });
+      okBtn.position.set(box.x + box.w - 262, btnY);
+      okBtn.on('pointertap', () => {
+        if (!ready) {
+          AudioManager.play('ui_deny');
+          Platform.showToast(`还需再点选 ${need - picked} 格旧菜变现`, 'none');
+          return;
+        }
+        const soldSnapshot = new Set(modal.sellUids);
+        const res = KitchenManager.commitUnpack([...soldSnapshot]);
+        if (res.error) {
+          AudioManager.play('ui_deny');
+          Platform.showToast(res.error, 'none');
+          return;
+        }
+        AudioManager.play('recipe_paper');
+        Platform.showToast(
+          res.gained > 0 ? `秘境鲜货已入冰箱，卖旧菜入账 +${res.gained} 金！` : '秘境鲜货已全部存入冰箱！',
+          'success',
+        );
+        finishToSettlement(this._collectKeptHaul(haul, preview, KitchenManager.save.fridge, soldSnapshot));
+      });
+      scene.addChild(okBtn);
+    } else {
+      const okBtn = makeSlicedButton({
+        label: ready ? '确认存入厨房冰箱' : `请再选 ${need - picked} 格旧菜变现`,
+        width: 360,
+        height: 58,
+        skin: ready ? 'olive' : 'cream',
+        textColor: ready ? 0xFFF8EC : SCENE_INK.muted,
+        fontSize: 21,
+        onReady,
+      });
+      okBtn.position.set(box.x + (box.w - 360) / 2, btnY);
+      okBtn.on('pointertap', () => {
+        if (!ready) {
+          AudioManager.play('ui_deny');
+          Platform.showToast(`还需再点选 ${need - picked} 格旧菜变现`, 'none');
+          return;
+        }
+        const soldSnapshot = new Set(modal.sellUids);
+        const res = KitchenManager.commitUnpack([...soldSnapshot]);
+        if (res.error) {
+          AudioManager.play('ui_deny');
+          Platform.showToast(res.error, 'none');
+          return;
+        }
+        AudioManager.play('recipe_paper');
+        Platform.showToast(
+          res.gained > 0 ? `秘境鲜货已入冰箱，卖旧菜入账 +${res.gained} 金！` : '秘境鲜货已全部存入冰箱！',
+          'success',
+        );
+        finishToSettlement(this._collectKeptHaul(haul, preview, KitchenManager.save.fridge, soldSnapshot));
+      });
+      scene.addChild(okBtn);
+    }
   }
 
   private _renderSettlementModal(
@@ -2169,8 +2952,8 @@ export class SecretMarketScene implements Scene {
     drawInkDivider(scene, box.x + 8, box.y + 72, box.w - 16, 0.35);
 
     const allFoods = [
-      ...res.foodsInFridge.map((f) => ({ ...f, folded: false })),
-      ...res.foodsFolded.map((f) => ({ defId: f.defId, name: f.name, qty: f.qty, folded: true })),
+      ...res.foodsInFridge.map((f) => ({ ...f, staged: false })),
+      ...res.stagingFolded.map((f) => ({ defId: f.defId, name: f.name, qty: f.qty, staged: true })),
     ];
 
     if (allFoods.length > 0) {
@@ -2191,7 +2974,7 @@ export class SecretMarketScene implements Scene {
           qty: f.qty,
           showSeal: true,
           showName: true,
-          nameSuffix: f.folded ? '(折金)' : '',
+          nameSuffix: f.staged ? '(折通宝)' : '',
           maxNameW: cellW - 10,
         });
         disp.position.set(cx, cy);
@@ -2204,8 +2987,15 @@ export class SecretMarketScene implements Scene {
           fontWeight: '700',
         });
         more.anchor.set(0.5, 0);
-        more.position.set(box.x + box.w / 2, box.y + box.h - 178);
+        more.position.set(box.x + box.w / 2, box.y + box.h - 186);
         scene.addChild(more);
+      }
+
+      if (res.foodsInFridge.length > 0) {
+        const okLine = makeText('heading', '以上带回鲜货已安全存入厨房冰箱！', SCENE_INK.green, { size: 19 });
+        okLine.anchor.set(0.5, 0);
+        okLine.position.set(box.x + box.w / 2, box.y + box.h - 156);
+        scene.addChild(okLine);
       }
     } else {
       const empty = makeText('body', '通宝已入账！可前往「古集暗标铺 · 通宝兑珍阁」积攒兑换御膳菜谱。', SCENE_INK.soft, {
@@ -2219,10 +3009,16 @@ export class SecretMarketScene implements Scene {
       scene.addChild(empty);
     }
 
-    if (res.foldGold > 0) {
-      const fLine = makeText('caption', `冰箱满格部分已折算 +${res.foldGold} 金币`, SCENE_INK.gold, { size: 19, fontWeight: '700' });
+    if (res.stagingCoins > 0) {
+      const stagedCount = res.stagingFolded.reduce((s, x) => s + x.qty, 0);
+      const fLine = makeText(
+        'caption',
+        `暂存木案装不下的 ${stagedCount} 件已折算 +${res.stagingCoins} 古集通宝`,
+        SCENE_INK.gold,
+        { size: 18, fontWeight: '700' },
+      );
       fLine.anchor.set(0.5, 0);
-      fLine.position.set(box.x + box.w / 2, box.y + box.h - 146);
+      fLine.position.set(box.x + box.w / 2, box.y + box.h - 128);
       scene.addChild(fLine);
     }
 
@@ -2231,7 +3027,7 @@ export class SecretMarketScene implements Scene {
       const rLine = makeText('heading', `新收录御膳：${names}`, SCENE_INK.red, { size: 22 });
       rLine.anchor.set(0.5, 0);
       fitTextWidth(rLine, box.w - 16);
-      rLine.position.set(box.x + box.w / 2, box.y + box.h - 114);
+      rLine.position.set(box.x + box.w / 2, box.y + box.h - 102);
       scene.addChild(rLine);
     }
 
@@ -2240,9 +3036,9 @@ export class SecretMarketScene implements Scene {
     shopBtn.on('pointertap', () => this._shopPanel.open({ tab: 'coin' }));
     scene.addChild(shopBtn);
 
-    const backBtn = makeSlicedButton({ label: '返回集市选点', width: 248, height: 58, skin: 'terracotta', fontSize: 22, onReady });
+    const backBtn = makeSlicedButton({ label: '回小厨看冰箱', width: 248, height: 58, skin: 'olive', fontSize: 22, onReady });
     backBtn.position.set(box.x + box.w - 260, box.y + box.h - 68);
-    backBtn.on('pointertap', () => SceneManager.switchTo('destinations'));
+    backBtn.on('pointertap', () => SceneManager.switchTo('kitchen'));
     scene.addChild(backBtn);
   }
 }

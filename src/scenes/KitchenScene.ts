@@ -2056,6 +2056,12 @@ export class KitchenScene implements Scene {
     ticketUp.on('pointertap', () => KitchenManager.gmAddTickets(2));
     this._ui.addChild(ticketUp);
 
+    const homeCoinUp = makeButton('暖居+500', 144, 44, 0xC45A76);
+    homeCoinUp.position.set(578, y - 102);
+    homeCoinUp.on('pointerdown', stop);
+    homeCoinUp.on('pointertap', () => KitchenManager.gmAddHomeCoins(500));
+    this._ui.addChild(homeCoinUp);
+
     const wipe = makeButton('清档', 90, 44, 0x8A3B32);
     wipe.position.set(658, y);
     wipe.on('pointerdown', stop);
@@ -3153,10 +3159,10 @@ export class KitchenScene implements Scene {
     KitchenManager.ensureHome();
     OutingCurtain.play({
       paths: homeSceneBootPaths(KitchenManager.save),
-      title: '烟火家园',
-      line1: '推开木门 · 回到暖居',
-      line2: '正在点亮橡树小屋的灯火…',
-      seal: '归家',
+      title: '我的秘密基地',
+      line1: '穿过林荫 · 秘密树屋',
+      line2: '正在悄悄推开橡树小屋的小门…',
+      seal: '基地',
       then: () => SceneManager.switchTo('home'),
     });
   }

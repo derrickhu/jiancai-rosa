@@ -702,57 +702,116 @@ export class DestinationScene implements Scene {
       const isAct = !!tab.isActivity;
       const offer = isAct ? 'owned' : vehicleOffer(save, tab.id as VehicleId);
       const cell = new PIXI.Container();
-      cell.position.set(idx * (tabW + gap), active ? 0 : 4);
-      const ch = active ? height : height - 4;
+      cell.position.set(idx * (tabW + gap), isAct ? (active ? -3 : 0) : (active ? 0 : 4));
+      const ch = isAct ? (active ? height + 3 : height) : (active ? height : height - 4);
 
-      if (isTextureReady(tabTex)) {
-        const sp = new PIXI.Sprite(tabTex);
-        sp.width = tabW;
-        sp.height = ch;
-        if (isAct) {
-          sp.tint = active ? 0xFFEAC2 : 0xE8CCA0;
-        } else if (!active) {
-          sp.tint = offer === 'owned' ? 0xE5D4B8 : 0xC9B8A0;
-        }
-        cell.addChild(sp);
-      } else {
+      if (isAct) {
+        // 独立「活动」鎏金朱红醒目牌匾（与其他出行工具木签明显区隔，一眼吸睛）
         const g = new PIXI.Graphics();
-        g.lineStyle(2.5, isAct ? 0x9C3A1E : INK, 1);
-        g.beginFill(
-          isAct
-            ? (active ? 0xFFF1CF : 0xEBD2A4)
-            : (active ? 0xFFF7E2 : offer === 'owned' ? 0xE6D5B8 : 0xCEC0AA),
-          1,
-        );
+        if (active) {
+          g.beginFill(0xFFD860, 0.34);
+          g.drawRoundedRect(-4, -4, tabW + 8, ch + 8, 15);
+          g.endFill();
+        }
+        g.beginFill(0x280A04, 0.36);
+        g.drawRoundedRect(1, 3, tabW, ch, 12);
+        g.endFill();
+        g.lineStyle(2.8, active ? 0xFFE378 : 0xF0BC52, 1);
+        g.beginFill(active ? 0xD93822 : 0xB83220, 1);
         g.drawRoundedRect(0, 0, tabW, ch, 12);
         g.endFill();
+        // 顶部暖金柔光高光带
+        g.lineStyle(0);
+        g.beginFill(0xFFAC5E, active ? 0.36 : 0.24);
+        g.drawRoundedRect(4, 3, tabW - 8, Math.round(ch * 0.36), 8);
+        g.endFill();
+        // 内层鎏金细框
+        g.lineStyle(1.2, 0xFFEAA0, active ? 0.82 : 0.52);
+        g.drawRoundedRect(4, 4, tabW - 8, ch - 8, 9);
+        if (active) {
+          g.lineStyle(0);
+          g.beginFill(0xFFE680, 0.96);
+          g.drawRoundedRect(14, ch - 7, tabW - 28, 4, 2);
+          g.endFill();
+        }
         cell.addChild(g);
+
+        // 左侧闪亮鎏金四角星标 + 粗体描边「活动」字
+        const star = new PIXI.Graphics();
+        const sx = 24;
+        const sy = Math.round(ch / 2) - (active ? 1 : 0);
+        star.beginFill(0xFFE882, 1);
+        star.drawPolygon([
+          sx, sy - 9, sx + 2.8, sy - 2.8,
+          sx + 9, sy, sx + 2.8, sy + 2.8,
+          sx, sy + 9, sx - 2.8, sy + 2.8,
+          sx - 9, sy, sx - 2.8, sy - 2.8,
+        ]);
+        star.endFill();
+        cell.addChild(star);
+
+        const lbl = makeText('heading', tab.name, 0xFFFBF0, {
+          size: 24,
+          fontWeight: '700',
+          stroke: 0x5A1208,
+          strokeWidth: 4,
+        });
+        lbl.anchor.set(0.5);
+        fitTextWidth(lbl, tabW - 42);
+        lbl.position.set(Math.round(tabW / 2) + 8, Math.round(ch / 2) - (active ? 1 : 0));
+        cell.addChild(lbl);
+      } else {
+        if (isTextureReady(tabTex)) {
+          const sp = new PIXI.Sprite(tabTex);
+          sp.width = tabW;
+          sp.height = ch;
+          if (!active) {
+            sp.tint = offer === 'owned' ? 0xE5D4B8 : 0xC9B8A0;
+          }
+          cell.addChild(sp);
+        } else {
+          const g = new PIXI.Graphics();
+          g.lineStyle(2.5, INK, 1);
+          g.beginFill(active ? 0xFFF7E2 : offer === 'owned' ? 0xE6D5B8 : 0xCEC0AA, 1);
+          g.drawRoundedRect(0, 0, tabW, ch, 12);
+          g.endFill();
+          cell.addChild(g);
+        }
+
+        if (active) {
+          const bar = new PIXI.Graphics();
+          bar.beginFill(RED_INK, 0.92);
+          bar.drawRoundedRect(14, ch - 7, tabW - 28, 4, 2);
+          bar.endFill();
+          cell.addChild(bar);
+        }
+
+        const txtCol = active ? INK : offer === 'owned' ? INK_SOFT : MUTED;
+        const lbl = makeText('heading', tab.name, txtCol, { size: 23 });
+        lbl.anchor.set(0.5);
+        fitTextWidth(lbl, tabW - 16);
+        lbl.position.set(tabW / 2, ch / 2 - (active ? 2 : 0));
+        cell.addChild(lbl);
       }
 
-      if (active) {
-        const bar = new PIXI.Graphics();
-        bar.beginFill(RED_INK, 0.92);
-        bar.drawRoundedRect(14, ch - 7, tabW - 28, 4, 2);
-        bar.endFill();
-        cell.addChild(bar);
-      }
-
-      const txtCol = isAct
-        ? (active ? RED_INK : 0x8F3519)
-        : (active ? INK : offer === 'owned' ? INK_SOFT : MUTED);
-      const lbl = makeText('heading', tab.name, txtCol, { size: 23 });
-      lbl.anchor.set(0.5);
-      fitTextWidth(lbl, tabW - 16);
-      lbl.position.set(tabW / 2, ch / 2 - (active ? 2 : 0));
-      cell.addChild(lbl);
-
-      // 活动红点：满 8 级且今日免费秘境次数未用时亮朱砂圆点
-      const showActDot = isAct && !TutorialManager.isActive
+      // 活动角标：满 8 级且今日免费秘境次数未用时亮「免」鎏金小角标；出行工具保留可买红点
+      const showActFree = isAct && !TutorialManager.isActive
         && secretMarketUnlocked(save) && secretFreeRunsLeftToday(save) > 0;
-      if (offer === 'buyable' || showActDot) {
+      if (showActFree) {
+        const badge = new PIXI.Graphics();
+        badge.lineStyle(1.8, 0x5A1208, 1);
+        badge.beginFill(0xFFD94A, 1);
+        badge.drawRoundedRect(tabW - 32, -8, 34, 20, 9);
+        badge.endFill();
+        cell.addChild(badge);
+        const bt = makeText('caption', '免费', 0x6A1608, { size: 12, fontWeight: '700' });
+        bt.anchor.set(0.5);
+        bt.position.set(tabW - 15, 2);
+        cell.addChild(bt);
+      } else if (offer === 'buyable') {
         const dot = new PIXI.Graphics();
         dot.lineStyle(2, INK, 1);
-        dot.beginFill(showActDot ? 0xD93829 : 0xE8A832, 1);
+        dot.beginFill(0xE8A832, 1);
         dot.drawCircle(tabW - 11, 10, 7);
         dot.endFill();
         cell.addChild(dot);
@@ -1307,7 +1366,7 @@ export class DestinationScene implements Scene {
       ? `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL}`
       : visionReady
         ? '迷雾全开'
-        : `迷宫 · ${SECRET_ENTRY_STAMINA}体`;
+        : '6层迷宫';
     this._drawPostcardThumb(root, 'subpkg_images/dest_secret_mist.jpg', thumbX, thumbY, thumbW, thumbH, !unlocked, thumbBadge);
 
     const textX = thumbX + thumbW + 20;
@@ -1369,13 +1428,13 @@ export class DestinationScene implements Scene {
       let cx = textX;
       if (isTextureReady(coinTex)) {
         const csp = new PIXI.Sprite(coinTex);
-        fitSpriteInBox(csp, 24, 24);
+        fitSpriteInBox(csp, 28, 28);
         csp.anchor.set(0, 0.5);
         csp.position.set(cx, btnY + 42);
         root.addChild(csp);
-        cx += 26;
+        cx += 30;
       }
-      const cTxt = makeText('number', `${save.secretCoins ?? 0}`, 0x8F3519, { size: 20 });
+      const cTxt = makeText('number', `${save.secretCoins ?? 0}`, 0x1D6E48, { size: 20 });
       cTxt.anchor.set(0, 0.5);
       cTxt.position.set(cx, btnY + 42);
       fitTextWidth(cTxt, Math.max(54, shopX - cx - 6));

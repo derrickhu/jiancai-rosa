@@ -401,7 +401,7 @@ export const DAILY_AD_LIMITS: Record<DailyAdLimitKey, number> = {
   secret_entry: 3,
   secret_lantern: 2,
   secret_bonus: 3,
-  secret_shop_refresh: 1,
+  secret_shop_refresh: 3,
   home_shop_refresh: 1,
 };
 

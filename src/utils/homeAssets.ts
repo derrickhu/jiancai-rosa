@@ -84,6 +84,9 @@ export function homeSceneBootPaths(save: KitchenSave): string[] {
   const house = getHomeHouse(home.activeHouseId);
   const paths = new Set<string>([
     HOME_COIN_ICON_PATH,
+    'subpkg_images/home_btn_night.png',
+    'subpkg_images/home_btn_day.png',
+    'subpkg_images/home_btn_house.png',
     HUD_ICON.coin,
     P0_ART.adClapper,
     house.bgPath,

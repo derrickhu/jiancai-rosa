@@ -32,7 +32,6 @@ import {
   P0_ART,
   fitTextWidth,
   makeAdButton,
-  makeCoinButton,
   makeSlicedButton,
   makeText,
 } from '@/utils/ui';
@@ -111,7 +110,7 @@ export class HomeShopPanel {
     ], onReady);
 
     const pw = 696;
-    const ph = 946;
+    const ph = 876;
     const { scene } = makeSceneRoot({
       parent: this.root,
       designW: pw,
@@ -125,31 +124,27 @@ export class HomeShopPanel {
     drawPlaqueTitle(scene, '今日家居铺', pw / 2, -44, 320);
     drawSceneClose(scene, pw - 52, 8, () => this.close(), onReady);
 
-    // ── 顶部双货币宣纸条（金币 + 暖居币） ──────────────────────────────────
-    const topY = 92;
-    this._drawCurrencyBar(scene, 28, topY, pw - 56, save.money, home.coins);
-
-    // ── 每日限次金币兑换「暖居币」区 ────────────────────────────────────────
-    const exY = 160;
-    const exH = 128;
+    // ── 每日限次金币兑换「暖居币」区（主界面顶部已展示双货币，弹窗内不再重复叠加） ──
+    const exY = 104;
+    const exH = 120;
     drawStretchSheet(scene, SCENE_ART.sheet, 28, exY, pw - 56, exH, 34, 34);
     this._drawExchangeSection(scene, 28, exY, pw - 56, exH, onReady);
 
     // ── 中部今日随机 3 件家具展柜 ───────────────────────────────────────────
-    const shelfY = 304;
-    const shelfH = 472;
+    const shelfY = 238;
+    const shelfH = 478;
     drawStretchSheet(scene, SCENE_ART.sheet, 28, shelfY, pw - 56, shelfH, 52, 52);
 
-    const headTxt = makeText('heading', '今日随机上新（每件限购 1 个）', SCENE_INK.ink, { size: 24 });
-    headTxt.position.set(54, shelfY + 20);
+    const headTxt = makeText('heading', '今日随机上新（每件限购 1 个）', SCENE_INK.ink, { size: 23 });
+    headTxt.position.set(70, shelfY + 20);
     scene.addChild(headTxt);
 
-    const colTxt = makeText('caption', `已收藏 ${homeUniqueOwnedCount(save)}/${HOME_FURN_CATALOG.length} 款`, SCENE_INK.muted, {
+    const colTxt = makeText('caption', `已收藏 ${homeUniqueOwnedCount(save)}/${HOME_FURN_CATALOG.length}`, SCENE_INK.muted, {
       size: 19,
       fontWeight: '700',
     });
     colTxt.anchor.set(1, 0);
-    colTxt.position.set(pw - 54, shelfY + 24);
+    colTxt.position.set(pw - 70, shelfY + 23);
     scene.addChild(colTxt);
 
     drawInkDivider(scene, 48, shelfY + 56, pw - 96, 0.32);
@@ -222,47 +217,6 @@ export class HomeShopPanel {
     }
   }
 
-  private _drawCurrencyBar(
-    scene: PIXI.Container,
-    x: number,
-    y: number,
-    w: number,
-    gold: number,
-    homeCoins: number,
-  ): void {
-    const gap = 14;
-    const halfW = Math.floor((w - gap) / 2);
-    const h = 52;
-
-    const drawSlip = (sx: number, iconPath: string, label: string, val: string, valColor: number) => {
-      const g = new PIXI.Graphics();
-      g.lineStyle(2.2, 0x2A2018, 0.95);
-      g.beginFill(0xFAF0DA, 0.98);
-      g.drawRoundedRect(sx, y, halfW, h, 14);
-      g.endFill();
-      scene.addChild(g);
-
-      const sp = sceneSprite(iconPath, 38, 38);
-      if (sp) {
-        sp.anchor.set(0.5);
-        sp.position.set(sx + 28, y + h / 2);
-        scene.addChild(sp);
-      }
-      const l = makeText('caption', label, SCENE_INK.soft, { size: 19, fontWeight: '700' });
-      l.anchor.set(0, 0.5);
-      l.position.set(sx + 54, y + h / 2);
-      scene.addChild(l);
-
-      const v = makeText('number', val, valColor, { size: 26 });
-      v.anchor.set(1, 0.5);
-      v.position.set(sx + halfW - 18, y + h / 2);
-      scene.addChild(v);
-    };
-
-    drawSlip(x, HUD_ICON.coin, '金币', `${gold}`, SCENE_INK.ink);
-    drawSlip(x + halfW + gap, HOME_COIN_ICON_PATH, '暖居币', `${homeCoins}`, 0x8F3519);
-  }
-
   private _drawExchangeSection(
     scene: PIXI.Container,
     x: number,
@@ -275,38 +229,59 @@ export class HomeShopPanel {
     const rem = homeExchangeRemaining(save);
     const tier = nextHomeExchangeTier(save);
 
-    const title = makeText('heading', `金币兑换暖居币（今日余 ${rem}/${HOME_EXCHANGE_TIERS.length} 次）`, SCENE_INK.ink, {
-      size: 22,
+    const title = makeText('heading', `每日兑换（今日余 ${rem}/${HOME_EXCHANGE_TIERS.length} 次）`, SCENE_INK.ink, {
+      size: 21,
     });
-    title.position.set(x + 24, y + 20);
+    title.position.set(x + 42, y + 18);
     scene.addChild(title);
 
     if (tier) {
-      const sub = makeText('body', `本次可兑：${tier.goldCost} 金币 → +${tier.homeCoins} 暖居币`, SCENE_INK.soft, {
-        size: 19,
-      });
-      sub.position.set(x + 24, y + 58);
-      scene.addChild(sub);
+      // 纯图标视觉兑换式：[金币图标] 500  →  [珠光贝壳图标] +30
+      const formulaY = y + 74;
+      let fx = x + 44;
 
-      const desc = makeText('caption', '每日 0 点重置次数，后续也将开放更多暖居币获取途径', SCENE_INK.muted, {
-        size: 15,
-        fontWeight: '700',
-      });
-      desc.position.set(x + 24, y + 88);
-      scene.addChild(desc);
+      const coinSp = sceneSprite(HUD_ICON.coin, 34, 34);
+      if (coinSp) {
+        coinSp.anchor.set(0, 0.5);
+        coinSp.position.set(fx, formulaY);
+        scene.addChild(coinSp);
+        fx += 40;
+      }
+      const costTxt = makeText('number', `${tier.goldCost}`, SCENE_INK.ink, { size: 26 });
+      costTxt.anchor.set(0, 0.5);
+      costTxt.position.set(fx, formulaY);
+      scene.addChild(costTxt);
+      fx += Math.ceil(costTxt.width) + 18;
+
+      const arrow = makeText('display', '→', SCENE_INK.muted, { size: 26 });
+      arrow.anchor.set(0, 0.5);
+      arrow.position.set(fx, formulaY - 1);
+      scene.addChild(arrow);
+      fx += Math.ceil(arrow.width) + 18;
+
+      const shellSp = sceneSprite(HOME_COIN_ICON_PATH, 38, 38);
+      if (shellSp) {
+        shellSp.anchor.set(0, 0.5);
+        shellSp.position.set(fx, formulaY);
+        scene.addChild(shellSp);
+        fx += 44;
+      }
+      const gainTxt = makeText('number', `+${tier.homeCoins}`, 0xC23D54, { size: 28 });
+      gainTxt.anchor.set(0, 0.5);
+      gainTxt.position.set(fx, formulaY);
+      scene.addChild(gainTxt);
 
       const canPay = save.money >= tier.goldCost;
-      const btn = makeCoinButton({
-        prefix: `兑 +${tier.homeCoins}`,
-        price: tier.goldCost,
-        width: 198,
-        height: 60,
+      const btn = makeSlicedButton({
+        label: '兑换',
+        width: 148,
+        height: 56,
         skin: canPay ? 'gold' : 'cream',
         textColor: canPay ? 0x3B1F08 : 0x8A7358,
-        fontSize: 21,
+        fontSize: 24,
         onReady,
       });
-      btn.position.set(x + w - 216, y + Math.round((h - 60) / 2));
+      btn.position.set(x + w - 186, y + Math.round((h - 56) / 2));
       btn.on('pointertap', () => {
         if (KitchenManager.homeExchangeGold()) {
           this.relayout();
@@ -314,10 +289,10 @@ export class HomeShopPanel {
       });
       scene.addChild(btn);
     } else {
-      const done = makeText('body', '今日 3 次金币兑换已全部完成，明天 0 点再来换吧！', SCENE_INK.green, {
+      const done = makeText('body', '今日 3 次兑换已全部完成，明日 0 点重置～', SCENE_INK.green, {
         size: 20,
       });
-      done.position.set(x + 24, y + 66);
+      done.position.set(x + 42, y + 66);
       scene.addChild(done);
     }
   }

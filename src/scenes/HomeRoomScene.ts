@@ -191,8 +191,9 @@ export class HomeRoomScene implements Scene {
     AudioManager.playBgm('kitchen');
 
     this._bindBackgroundPan();
-    this.relayout();
+    Game.ticker.remove(this._tick);
     Game.ticker.add(this._tick);
+    this.relayout();
   }
 
   onExit(): void {
@@ -204,6 +205,9 @@ export class HomeRoomScene implements Scene {
 
     this._drag.disable();
     this._drag.setTrayDropZone(null);
+    // 先将常驻复用的托盘与工具栏从 _hudLayer 摘出，避免再次进家园时因已销毁报 _parentID 错
+    if (this._tray.parent === this._hudLayer) this._hudLayer.removeChild(this._tray);
+    if (this._toolbar.parent === this._hudLayer) this._hudLayer.removeChild(this._toolbar);
     this._tray.close();
     this._toolbar.hide();
     this._shopPanel.close(true);
@@ -221,6 +225,10 @@ export class HomeRoomScene implements Scene {
   private _onKitchenChanged = (): void => {
     if (!this.container.parent) return;
     if (this._drag.isDragging) return;
+    const savedMode = getHomeSave(KitchenManager.save).timeMode;
+    if (savedMode !== this._dayNight.mode) {
+      this._dayNight.setMode(savedMode, false);
+    }
     this._syncRoomFurniture();
     this._rebuildHud();
     if (this._editMode) {
@@ -250,12 +258,15 @@ export class HomeRoomScene implements Scene {
     fillRect(fallback, 0, 0, w, h, 0xECE1C8);
     this._bgLayer.addChild(fallback);
     const bgTex = gameTexture(house.bgPath);
+    let bgSprite: PIXI.Sprite | null = null;
     if (isTextureReady(bgTex)) {
       const bg = new PIXI.Sprite(bgTex);
       applyFit(bg, fitCover(bgTex.width, bgTex.height, w, h));
       bg.eventMode = 'none';
       this._bgLayer.addChild(bg);
+      bgSprite = bg;
     }
+    this._dayNight.setBackgroundSprite(bgSprite);
     this._dayNight.attachBackgroundSky(this._bgLayer, w, h);
 
     // 2. 2.5D 橡树小屋容器（房壳 + 全部家具）
@@ -268,6 +279,8 @@ export class HomeRoomScene implements Scene {
     // 4. HUD + 编辑态托盘/工具栏
     this._rebuildHud(onReady);
     this._dayNight.markDirty();
+    // 立刻同步一帧天色与房壳/家具染色，避免首帧闪白
+    this._dayNight.tick(0.001, this._roomContainer, house, this._shellSprite, homeRoomPlacements(save), this._spriteMap);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -343,6 +356,13 @@ export class HomeRoomScene implements Scene {
       this._roomContainer.addChild(shadow, sp);
       this._shellSprite = sp;
     }
+    this._dayNight.setShellSprite(this._shellSprite);
+    this._dayNight.bindRoom(
+      this._roomContainer,
+      this._spriteMap,
+      () => getHomeHouse(getHomeSave(KitchenManager.save).activeHouseId),
+      () => homeRoomPlacements(KitchenManager.save),
+    );
 
     this._applyCameraTransform();
     this._syncRoomFurniture();
@@ -409,6 +429,7 @@ export class HomeRoomScene implements Scene {
 
     this._drag.bindRoom(this._roomContainer, this._spriteMap);
     this._drag.resortDepth();
+    this._dayNight.syncFurnitureTints();
   }
 
   private _onBrowseInteractFurniture(instanceId: string, name: string): void {
@@ -681,29 +702,29 @@ export class HomeRoomScene implements Scene {
     const sideX = w - 82;
     let sideY = safeTop + 72;
 
-    // 昼/夜切换圆章（浏览与编辑态都可随时试夜景灯光！）
+    // 昼/夜切换精绘圆章钮（浏览与编辑态都可随时试夜景灯光！）
     const isNight = home.timeMode === 'night';
-    const timeBtn = this._makeSideRoundBtn(
-      isNight ? '☀' : '☾',
+    const timeBtn = this._makeSideIconBtn(
+      isNight ? 'subpkg_images/home_btn_day.png' : 'subpkg_images/home_btn_night.png',
       isNight ? '切白天' : '切夜晚',
-      isNight ? 0xD89A2C : 0x3A4C82,
       () => {
-        const nextMode = home.timeMode === 'night' ? 'day' : 'night';
+        const curMode = getHomeSave(KitchenManager.save).timeMode;
+        const nextMode = curMode === 'night' ? 'day' : 'night';
         this._dayNight.setMode(nextMode, false);
         KitchenManager.homeSetTimeMode(nextMode);
+        Platform.showToast(nextMode === 'night' ? '已切换为月夜模式' : '已切换为晴日白天', 'none');
         this._rebuildHud(onReady);
       },
     );
     timeBtn.position.set(sideX, sideY);
     this._hudLayer.addChild(timeBtn);
-    sideY += 92;
+    sideY += 98;
 
     if (!this._editMode) {
-      // 房屋列表按钮（当前橡树小屋，后续新增多栋房屋在此切换）
-      const houseBtn = this._makeSideRoundBtn(
-        '屋',
+      // 房屋列表精绘圆章钮（当前橡树小屋，后续新增多栋房屋在此切换）
+      const houseBtn = this._makeSideIconBtn(
+        'subpkg_images/home_btn_house.png',
         '房屋',
-        0x7A4B24,
         () => {
           this._housePanel.open({
             onSwitch: () => {
@@ -715,7 +736,7 @@ export class HomeRoomScene implements Scene {
       );
       houseBtn.position.set(sideX, sideY);
       this._hudLayer.addChild(houseBtn);
-      sideY += 92;
+      sideY += 98;
     }
 
     // 缩放微调钮（+ / 复 / -，方便放大精摆二楼阁楼小花盆与毛绒公仔）
@@ -755,6 +776,25 @@ export class HomeRoomScene implements Scene {
     });
     this._hudLayer.addChild(zoomHost);
 
+    // 开发者工具便捷 GM 钮：在家园内直接加暖居币，方便实时测买家具与装修
+    if (Platform.isDevtools) {
+      const gmBtn = makeSlicedButton({
+        label: 'GM 暖居+500',
+        width: 152,
+        height: 44,
+        skin: 'terracotta',
+        fontSize: 18,
+        onReady,
+      });
+      gmBtn.position.set(16, safeTop + (this._editMode ? 364 : 250));
+      gmBtn.on('pointerdown', (e) => e.stopPropagation());
+      gmBtn.on('pointertap', (e) => {
+        e.stopPropagation();
+        KitchenManager.gmAddHomeCoins(500);
+      });
+      this._hudLayer.addChild(gmBtn);
+    }
+
     // ── 3. 空屋温馨提示条（尚未摆入任何家具且在浏览态时展示） ─────────────────
     if (!this._editMode && placements.length === 0) {
       const bw = 590;
@@ -770,7 +810,7 @@ export class HomeRoomScene implements Scene {
 
       const tip = makeText(
         'body',
-        '橡树小屋还是空的～先去「今日家居铺」换暖居币挑家具吧！',
+        '秘密基地还是空的～先去「今日家居铺」换暖居币装扮橡树小屋吧！',
         SCENE_INK.soft,
         { size: 20 },
       );
@@ -836,45 +876,49 @@ export class HomeRoomScene implements Scene {
     }
 
     // ── 5. 挂载编辑态托盘与顶部悬浮工具栏 ────────────────────────────────────
-    this._hudLayer.addChild(this._tray, this._toolbar);
+    if (!this._tray.destroyed) this._hudLayer.addChild(this._tray);
+    if (!this._toolbar.destroyed) this._hudLayer.addChild(this._toolbar);
     if (this._editMode) {
       this._tray.refresh(onReady);
       this._syncToolbarForSelection(this._drag.selectedId);
     }
   }
 
-  private _makeSideRoundBtn(sym: string, label: string, fill: number, onTap: () => void): PIXI.Container {
+  private _makeSideIconBtn(iconPath: string, label: string, onTap: () => void): PIXI.Container {
     const root = new PIXI.Container();
     root.eventMode = 'static';
     root.cursor = 'pointer';
 
-    const g = new PIXI.Graphics();
-    g.beginFill(0x160E08, 0.30);
-    g.drawCircle(32, 35, 31);
-    g.endFill();
-    g.lineStyle(2.6, 0x2A2018, 1);
-    g.beginFill(fill, 1);
-    g.drawCircle(32, 32, 30);
-    g.endFill();
-    g.lineStyle(1.2, 0xF5D99B, 0.85);
-    g.drawCircle(32, 32, 26);
-    root.addChild(g);
+    const shadow = new PIXI.Graphics();
+    shadow.beginFill(0x160E08, 0.30);
+    shadow.drawCircle(34, 37, 33);
+    shadow.endFill();
+    root.addChild(shadow);
 
-    const sTxt = makeText('display', sym, 0xFFF8E6, { size: 28 });
-    sTxt.anchor.set(0.5);
-    sTxt.position.set(32, 31);
-    root.addChild(sTxt);
+    const icon = sceneSprite(iconPath, 72, 72);
+    if (icon) {
+      icon.anchor.set(0.5);
+      icon.position.set(34, 34);
+      root.addChild(icon);
+    } else {
+      const fb = new PIXI.Graphics();
+      fb.lineStyle(2.4, 0x2A2018, 1);
+      fb.beginFill(0x5E4832, 1);
+      fb.drawCircle(34, 34, 31);
+      fb.endFill();
+      root.addChild(fb);
+    }
 
     const plate = new PIXI.Graphics();
     plate.lineStyle(1.8, 0x2A2018, 1);
     plate.beginFill(UI_PALETTE.walnutDark, 0.96);
-    plate.drawRoundedRect(-4, 54, 72, 24, 8);
+    plate.drawRoundedRect(-2, 58, 72, 24, 8);
     plate.endFill();
     root.addChild(plate);
 
     const lTxt = makeText('caption', label, 0xFFF6E2, { size: 16, fontWeight: '700' });
     lTxt.anchor.set(0.5);
-    lTxt.position.set(32, 66);
+    lTxt.position.set(34, 70);
     root.addChild(lTxt);
 
     bindUiClick(root);

@@ -1,7 +1,8 @@
-import { getItem, SECRET_ITEM_LIST, sellPrice, type SecretItemId } from './items';
+import { getItem, initialFreshness, SECRET_ITEM_LIST, sellPrice, type SecretItemId } from './items';
 import {
-  applyNeighborReward,
   canUseDailyAd,
+  fridgeCanFit,
+  ingestExtract,
   markDailyAdUsed,
   recipeMasteryNeeds,
   recipeTotalCooked,
@@ -9,6 +10,7 @@ import {
   todayKey,
   type KitchenSave,
 } from './kitchen';
+import { nextUid, type ExtractedItem } from './run';
 import { rarityRank } from './rarity';
 import {
   RECIPES,
@@ -350,7 +352,7 @@ export function refreshSecretGoldShop(
   };
 }
 
-/** 看广告免费换一批暗标货架（每日限 1 次，不占金币刷新阶梯）。 */
+/** 看广告免费换一批暗标货架（每日限 3 次，每次刷新均切换全新货架批次）。 */
 export function refreshSecretGoldShopByAd(
   save: KitchenSave,
   now = Date.now(),
@@ -360,14 +362,15 @@ export function refreshSecretGoldShopByAd(
     return { save: ensured, error: '今日免费广告换货已用完' };
   }
   const shop = ensured.secretShop!;
-  const salt = shop.refreshes + 101;
+  const nextRefresh = shop.refreshes + 1;
+  const salt = nextRefresh + 101;
   const marked = markDailyAdUsed(ensured, 'secret_shop_refresh', now);
   return {
     save: {
       ...marked,
       secretShop: {
         date: shop.date,
-        refreshes: shop.refreshes,
+        refreshes: nextRefresh,
         offers: buildDailySecretGoldOffers(shop.date, salt),
       },
     },
@@ -477,16 +480,25 @@ export function buySecretGoldOffer(
 
   if (offer.kind === 'secret_food' && offer.defId) {
     const qty = offer.qty ?? 1;
-    const granted = applyNeighborReward(next, { gold: 0, food: { defId: offer.defId, qty } });
-    next = granted.save;
     const name = getItem(offer.defId).name;
-    const toast = granted.foodFolded
-      ? `拍下${name}×${qty}，冰箱已满折成 ${granted.foldGold} 金`
-      : `拍下秘境珍味：${name}×${qty}！`;
+    const sell = sellPrice(offer.defId, 'common', true);
+    const batch: ExtractedItem[] = Array.from({ length: qty }, () => ({
+      uid: nextUid('f'),
+      defId: offer.defId!,
+      name,
+      quality: 'common',
+      inspected: true,
+      sell,
+      freshness: initialFreshness('common'),
+    }));
+    if (!fridgeCanFit(ensured, batch)) {
+      return { save: ensured, toast: '', error: '厨房冰箱已满，请先回小厨清理空位再拍下！' };
+    }
+    next = ingestExtract(next, batch);
     return {
       save: next,
-      toast,
-      gainedFoods: [{ defId: offer.defId, name, qty, folded: granted.foodFolded, foldGold: granted.foldGold }],
+      toast: `拍下秘境珍味：${name}×${qty}，已存入冰箱！`,
+      gainedFoods: [{ defId: offer.defId, name, qty, folded: false, foldGold: 0 }],
     };
   }
 
@@ -516,13 +528,25 @@ export function buySecretGoldOffer(
   // secret_chest: 1 random secret ingredient + 4 古集通宝
   const rng = mulberry32((now ^ hashSeed(offer.id, 0xC4E57)) >>> 0);
   const fid = rngPick(rng, [...SECRET_ITEM_LIST]);
-  const granted = applyNeighborReward(next, { gold: 0, food: { defId: fid, qty: 1 } });
-  next = { ...granted.save, secretCoins: (granted.save.secretCoins ?? 0) + 4 };
   const name = getItem(fid).name;
+  const chestBatch: ExtractedItem[] = [{
+    uid: nextUid('f'),
+    defId: fid,
+    name,
+    quality: 'common',
+    inspected: true,
+    sell: sellPrice(fid, 'common', true),
+    freshness: initialFreshness('common'),
+  }];
+  if (!fridgeCanFit(ensured, chestBatch)) {
+    return { save: ensured, toast: '', error: '厨房冰箱已满，请先回小厨清理空位再开珍匣！' };
+  }
+  next = ingestExtract(next, chestBatch);
+  next = { ...next, secretCoins: (next.secretCoins ?? 0) + 4 };
   return {
     save: next,
-    toast: `开启古集暗标珍匣：获 ${name}×1 + 4 通宝！`,
-    gainedFoods: [{ defId: fid, name, qty: 1, folded: granted.foodFolded, foldGold: granted.foldGold }],
+    toast: `开启古集暗标珍匣：获 ${name}×1（已入冰箱）+ 4 通宝！`,
+    gainedFoods: [{ defId: fid, name, qty: 1, folded: false, foldGold: 0 }],
   };
 }
 
@@ -563,16 +587,25 @@ export function buySecretCoinOffer(
 
   if (item.kind === 'secret_food' && item.defId) {
     const qty = item.qty ?? 1;
-    const granted = applyNeighborReward(next, { gold: 0, food: { defId: item.defId, qty } });
-    next = granted.save;
     const name = getItem(item.defId).name;
-    const toast = granted.foodFolded
-      ? `兑换${name}×${qty}，冰箱满了折成 ${granted.foldGold} 金`
-      : `兑换成功：${name}×${qty} 已入冰箱！`;
+    const sell = sellPrice(item.defId, 'common', true);
+    const batch: ExtractedItem[] = Array.from({ length: qty }, () => ({
+      uid: nextUid('f'),
+      defId: item.defId!,
+      name,
+      quality: 'common',
+      inspected: true,
+      sell,
+      freshness: initialFreshness('common'),
+    }));
+    if (!fridgeCanFit(save, batch)) {
+      return { save, toast: '', error: '厨房冰箱已满，请先回小厨清理空位再兑换！' };
+    }
+    next = ingestExtract(next, batch);
     return {
       save: next,
-      toast,
-      gainedFoods: [{ defId: item.defId, name, qty, folded: granted.foodFolded, foldGold: granted.foldGold }],
+      toast: `兑换成功：${name}×${qty} 已存入冰箱！`,
+      gainedFoods: [{ defId: item.defId, name, qty, folded: false, foldGold: 0 }],
     };
   }
 

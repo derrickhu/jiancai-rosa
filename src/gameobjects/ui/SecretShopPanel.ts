@@ -4,8 +4,9 @@ import { OverlayManager } from '@/core/OverlayManager';
 import { Platform } from '@/core/PlatformService';
 import { KitchenManager } from '@/managers/KitchenManager';
 import {
+  DAILY_AD_LIMITS,
   SECRET_COIN_CATALOG,
-  SECRET_SHOP_MAX_REFRESH,
+  dailyAdLeft,
   eligibleMasteryScrollRecipes,
   getItem,
   isRecipeUnlocked,
@@ -15,7 +16,6 @@ import {
   recipeTotalCooked,
   recipeUnlockView,
   resolveRarityTier,
-  secretShopRefreshCost,
   type RecipeDef,
   type RecipeId,
   type SecretCoinOffer,
@@ -157,20 +157,20 @@ export class SecretShopPanel {
     });
 
     drawSceneWall(scene, SHOP_ART.wall, W, H, 110, 110, 0x5B351A);
-    drawPlaqueTitle(scene, '古集暗标铺', W / 2, -46, 360);
+    drawPlaqueTitle(scene, '古集暗标铺', W / 2, -46, 336);
     drawSceneClose(scene, W - 78, 12, () => this.close(), onReady);
 
-    // ── 顶部双货币栏（金币 + 古集通宝） ──────────────────────────────────
-    const barY = 92;
-    this._drawWalletBar(scene, 42, barY, W - 84, 58);
+    // ── 左右独立双货币小签（彻底避开顶部木匾与下方页签，不再一整行遮挡面板） ──
+    const barY = 108;
+    this._drawWalletPills(scene, 42, barY, W - 84, 48);
 
     // ── 双页签切换（金币暗标行 / 通宝兑珍阁） ────────────────────────────
-    const tabY = barY + 70;
+    const tabY = barY + 60;
     this._drawTabs(scene, 42, tabY, W - 84, 56, onReady);
 
     // ── 宣纸正文容器 ────────────────────────────────────────────────────
     const sheetX = 36;
-    const sheetY = tabY + 60;
+    const sheetY = tabY + 62;
     const sheetW = W - 72;
     const sheetH = H - sheetY - 36;
     drawStretchSheet(scene, SCENE_ART.sheet, sheetX, sheetY, sheetW, sheetH, 56, 56);
@@ -186,45 +186,43 @@ export class SecretShopPanel {
     }
   }
 
-  private _drawWalletBar(scene: PIXI.Container, x: number, y: number, w: number, h: number): void {
+  private _drawWalletPills(scene: PIXI.Container, x: number, y: number, w: number, h: number): void {
     const save = KitchenManager.save;
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(2, 0x3A2110, 0.9);
-    bg.beginFill(0xFFF6E2, 0.94);
-    bg.drawRoundedRect(x, y, w, h, 14);
-    bg.endFill();
-    scene.addChild(bg);
 
-    // 左侧金币
-    const gIcon = sceneSprite(HUD_ICON.coin, 34, 34);
-    if (gIcon) {
-      gIcon.anchor.set(0.5);
-      gIcon.position.set(x + 34, y + h / 2);
-      scene.addChild(gIcon);
-    }
-    const gTxt = makeText('number', `金币 ${save.money}`, SCENE_INK.gold, { size: 24 });
-    gTxt.anchor.set(0, 0.5);
-    gTxt.position.set(x + 56, y + h / 2);
-    scene.addChild(gTxt);
+    const drawPill = (px: number, pw: number, iconPath: string, label: string, color: number): void => {
+      const wrap = new PIXI.Container();
+      wrap.position.set(px, y);
 
-    // 中间竖线
-    const mid = new PIXI.Graphics();
-    mid.lineStyle(1.5, 0xB89B76, 0.6);
-    mid.moveTo(x + w / 2, y + 10);
-    mid.lineTo(x + w / 2, y + h - 10);
-    scene.addChild(mid);
+      const bg = new PIXI.Graphics();
+      bg.beginFill(0x160D06, 0.28);
+      bg.drawRoundedRect(12, 4, pw - 12, h, 13);
+      bg.endFill();
+      bg.lineStyle(2.2, 0x3A2110, 0.94);
+      bg.beginFill(0xFFF7E4, 0.96);
+      bg.drawRoundedRect(12, 0, pw - 12, h, 13);
+      bg.endFill();
+      wrap.addChild(bg);
 
-    // 右侧古集通宝
-    const cIcon = sceneSprite(SHOP_ART.coin, 36, 36);
-    if (cIcon) {
-      cIcon.anchor.set(0.5);
-      cIcon.position.set(x + w / 2 + 34, y + h / 2);
-      scene.addChild(cIcon);
-    }
-    const cTxt = makeText('number', `古集通宝 ${save.secretCoins ?? 0}`, 0x8F3519, { size: 24 });
-    cTxt.anchor.set(0, 0.5);
-    cTxt.position.set(x + w / 2 + 58, y + h / 2);
-    scene.addChild(cTxt);
+      const ic = sceneSprite(iconPath, 42, 42);
+      if (ic) {
+        ic.anchor.set(0.5);
+        ic.position.set(22, h / 2);
+        wrap.addChild(ic);
+      }
+
+      const txt = makeText('number', label, color, { size: 22 });
+      txt.anchor.set(0.5);
+      fitTextWidth(txt, pw - 58);
+      txt.position.set(12 + (pw - 12) / 2 + 12, h / 2);
+      wrap.addChild(txt);
+
+      scene.addChild(wrap);
+    };
+
+    const leftW = 204;
+    const rightW = 218;
+    drawPill(x, leftW, HUD_ICON.coin, `金币 ${save.money}`, SCENE_INK.gold);
+    drawPill(x + w - rightW, rightW, SHOP_ART.coin, `通宝 ${save.secretCoins ?? 0}`, 0x1D6E48);
   }
 
   private _drawTabs(
@@ -280,11 +278,11 @@ export class SecretShopPanel {
       'body',
       '每日四格稀缺暗标，专收富余金币换秘境珍味、火候秘籍与菜谱券',
       SCENE_INK.soft,
-      { size: 21 },
+      { size: 20 },
     );
     intro.anchor.set(0.5, 0);
-    fitTextWidth(intro, w - 12);
-    intro.position.set(x + w / 2, y + 4);
+    fitTextWidth(intro, w - 88);
+    intro.position.set(x + w / 2, y + 6);
     scene.addChild(intro);
 
     drawInkDivider(scene, x + 8, y + 36, w - 16, 0.35);
@@ -298,60 +296,42 @@ export class SecretShopPanel {
       this._drawGoldOfferRow(scene, offer, x, ry, w, rowH, onReady);
     });
 
-    // 底部刷新按钮（支持每日 1 次看广告免费换货 + 3 次金币换货）
-    const refreshCost = secretShopRefreshCost(shop);
-    const refreshesLeft = Math.max(0, SECRET_SHOP_MAX_REFRESH - (shop?.refreshes ?? 0));
+    // 底部刷新区：仅保留看广告免费换货，广告入口放在右侧原金币刷新按钮位置
+    const adLeft = dailyAdLeft(save, 'secret_shop_refresh');
     const canAdRefresh = KitchenManager.canUseAdQuota('secret_shop_refresh');
     const footY = y + h - 68;
 
+    const footHint = makeText(
+      'caption',
+      canAdRefresh
+        ? `每日 0 点上新 · 广告换货余 ${adLeft}/${DAILY_AD_LIMITS.secret_shop_refresh} 次`
+        : '今日广告换货已满 · 明日 0 点上新',
+      SCENE_INK.muted,
+      { size: 19, fontWeight: '600' },
+    );
+    footHint.anchor.set(0, 0.5);
+    fitTextWidth(footHint, w - 252);
+    footHint.position.set(x + 8, footY + 30);
+    scene.addChild(footHint);
+
+    const adBtn = makeAdButton({
+      label: canAdRefresh ? '免费换一批货' : '今日已换满',
+      width: 236,
+      height: 56,
+      skin: canAdRefresh ? 'gold' : 'cream',
+      textColor: canAdRefresh ? 0x3B1F08 : 0x8A7358,
+      disabled: !canAdRefresh,
+      onReady,
+    });
+    adBtn.position.set(x + w - 236, footY + 2);
     if (canAdRefresh) {
-      const adBtn = makeAdButton({
-        label: '免费换一批货',
-        width: 240,
-        height: 56,
-        skin: 'gold',
-        textColor: 0x3B1F08,
-        onReady,
-      });
-      adBtn.position.set(x + 4, footY + 2);
       adBtn.on('pointertap', () => {
         Platform.showRewardedVideo('secret_entry', () => {
           if (KitchenManager.refreshSecretShopByAd()) this.relayout();
         });
       });
-      scene.addChild(adBtn);
-    } else {
-      const footHint = makeText(
-        'caption',
-        refreshCost !== null
-          ? `金币换货余 ${refreshesLeft}/${SECRET_SHOP_MAX_REFRESH} 次`
-          : '今日换货已满，明日 0 点上新',
-        SCENE_INK.muted,
-        { size: 20, fontWeight: '600' },
-      );
-      footHint.anchor.set(0, 0.5);
-      footHint.position.set(x + 8, footY + 30);
-      scene.addChild(footHint);
     }
-
-    if (refreshCost !== null) {
-      const canPay = save.money >= refreshCost;
-      const rBtn = makeCoinButton({
-        prefix: '换一批货',
-        price: refreshCost,
-        width: 224,
-        height: 56,
-        skin: canPay ? 'terracotta' : 'cream',
-        textColor: canPay ? 0xFFF8EC : 0x8A7358,
-        fontSize: 22,
-        onReady,
-      });
-      rBtn.position.set(x + w - 224, footY + 2);
-      rBtn.on('pointertap', () => {
-        if (KitchenManager.refreshSecretShop()) this.relayout();
-      });
-      scene.addChild(rBtn);
-    }
+    scene.addChild(adBtn);
   }
 
   private _drawGoldOfferRow(
@@ -485,11 +465,11 @@ export class SecretShopPanel {
       'body',
       '逛晨雾秘境与玩小游戏攒古集通宝，直接兑换 6 道御膳私房菜谱与珍稀食材',
       SCENE_INK.soft,
-      { size: 20 },
+      { size: 19 },
     );
     intro.anchor.set(0.5, 0);
-    fitTextWidth(intro, w - 12);
-    intro.position.set(x + w / 2, y + 4);
+    fitTextWidth(intro, w - 88);
+    intro.position.set(x + w / 2, y + 6);
     scene.addChild(intro);
     drawInkDivider(scene, x + 8, y + 34, w - 16, 0.35);
 
@@ -608,7 +588,7 @@ export class SecretShopPanel {
       });
       btn.position.set(x + w - btnW - 14, y + (h - 54) / 2);
       const face = ((btn as any)._face as PIXI.Container | undefined) ?? btn;
-      const cIcon = sceneSprite(SHOP_ART.coin, 28, 28);
+      const cIcon = sceneSprite(SHOP_ART.coin, 30, 30);
       const lbl = makeText(
         'number',
         `${item.costCoins} 兑`,
@@ -616,14 +596,14 @@ export class SecretShopPanel {
         { size: 23, ...(canPay ? { stroke: 0x4A1E0C, strokeWidth: 3 } : {}) },
       );
       lbl.anchor.set(0, 0.5);
-      const totalCluster = (cIcon ? 32 : 0) + lbl.width;
+      const totalCluster = (cIcon ? 34 : 0) + lbl.width;
       const startX = Math.round((btnW - totalCluster) / 2);
       if (cIcon) {
         cIcon.anchor.set(0.5);
-        cIcon.position.set(startX + 14, 27);
+        cIcon.position.set(startX + 15, 27);
         face.addChild(cIcon);
       }
-      lbl.position.set(startX + (cIcon ? 32 : 0), 27);
+      lbl.position.set(startX + (cIcon ? 34 : 0), 27);
       face.addChild(lbl);
 
       btn.on('pointertap', () => {

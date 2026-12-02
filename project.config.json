@@ -664,6 +664,18 @@
       },
       {
         "type": "file",
+        "value": "subpkg_images/home_btn_day.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_btn_house.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/home_btn_night.png"
+      },
+      {
+        "type": "file",
         "value": "subpkg_images/home_coin_icon.png"
       },
       {
@@ -1321,6 +1333,10 @@
       {
         "type": "file",
         "value": "subpkg_images/special_fish_splash.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_avatar_pawn.png"
       },
       {
         "type": "file",
