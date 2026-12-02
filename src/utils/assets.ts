@@ -489,20 +489,20 @@ const KITCHEN_BUNDLED_DISHES = new Set([
   'steam_bass',
 ]);
 
-/** minigame/subpkg_images/*_rotten.png 真实存在的全部 94 项烂菜贴图白名单，根除不存在贴图的 404 下载重试风暴。 */
+/** minigame/subpkg_images/*_rotten.png 真实存在的全部 100 项烂菜贴图白名单，根除不存在贴图的 404 下载重试风暴。 */
 export const ROTTEN_ITEM_IDS: ReadonlySet<string> = new Set([
-  'apple', 'asparagus', 'bamboo_shoot', 'beef_brisket', 'beef', 'bird_chili', 'bitter_melon',
+  'abalone', 'apple', 'asparagus', 'bamboo_shoot', 'beef_brisket', 'beef', 'bird_chili', 'bitter_melon',
   'bokchoy', 'broccoli', 'cabbage', 'caitai', 'carrot', 'celery', 'century_egg', 'chestnut',
   'chicken_leg', 'chicken_wing', 'chive', 'cilantro', 'clam', 'coconut', 'corn', 'crab',
   'crucian', 'cucumber', 'dragonfruit', 'dried_chili', 'dried_scallop', 'dried_tofu',
   'duck_blood', 'duck_leg', 'egg', 'eggplant', 'garlic', 'ginger', 'goji', 'greenbean',
   'hairtail', 'ham', 'hawthorn', 'kelp', 'lamb', 'lemon', 'lettuce', 'lettuce_stem', 'lily',
-  'loofah', 'lotus', 'lotus_seed', 'lychee', 'mango', 'matsutake', 'melon', 'mushroom', 'okra',
+  'lobster', 'loofah', 'lotus', 'lotus_seed', 'lychee', 'mango', 'matsutake', 'melon', 'morel', 'mushroom', 'okra',
   'onion', 'orange', 'oyster', 'papaya', 'pea', 'pear', 'pepper', 'peppercorn', 'perilla',
   'pineapple', 'pork_belly', 'pork_liver', 'pork', 'potato', 'pumpkin', 'radish', 'rapeseed',
-  'ribs', 'river_eel', 'river_shrimp', 'round_cabbage', 'scallion', 'seabass', 'shrimp',
+  'ribs', 'river_eel', 'river_shrimp', 'round_cabbage', 'scallion', 'sea_cucumber', 'seabass', 'shrimp',
   'smallfish', 'spinach', 'sprout', 'squid', 'star_anise', 'taro', 'tofu', 'tomato',
-  'tremella', 'vermicelli', 'water_spinach', 'wild_yellowfish', 'wood_ear', 'yam', 'yellowfish',
+  'tremella', 'truffle', 'vermicelli', 'wagyu', 'water_spinach', 'wild_yellowfish', 'wood_ear', 'yam', 'yellowfish',
 ]);
 
 export function hasRottenTexture(id: string): boolean {

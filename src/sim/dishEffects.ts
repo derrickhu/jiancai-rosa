@@ -24,6 +24,8 @@ export type DishEffectId =
   | 'cook_xp'
   | 'cook_xp_small'
   | 'cook_double'
+  | 'cook_mastery_2x'
+  | 'secret_vision'
   | 'fee_80'
   | 'order_soon';
 
@@ -187,6 +189,18 @@ export const DISH_EFFECTS: Record<DishEffectId, DishEffectDef> = {
     eatLabel: '吃：下一锅出两份',
     kitchenLine: '下一锅出两份',
   },
+  cook_mastery_2x: {
+    id: 'cook_mastery_2x',
+    timing: 'kitchen',
+    eatLabel: '吃：下一锅熟练度双倍计锅',
+    kitchenLine: '下一锅熟练度 ×2',
+  },
+  secret_vision: {
+    id: 'secret_vision',
+    timing: 'outing',
+    eatLabel: '吃：下趟晨雾秘境迷雾全开',
+    outingLine: '下趟晨雾秘境迷雾全开',
+  },
   order_soon: { id: 'order_soon', timing: 'instant', eatLabel: '吃：街坊马上再来点菜' },
 };
 
@@ -348,6 +362,14 @@ export const RECIPE_EAT: Record<RecipeId, DishEffectId> = {
   bamboo_chicken: 'cook_xp',
   yellowfish_tofu: 'sell_up',
   crab_tofu: 'cook_double',
+
+  // 晨雾秘境·古集御膳私房菜
+  morel_chicken: 'secret_vision',
+  abalone_pork: 'fee_free',
+  truffle_wagyu: 'cook_mastery_2x',
+  scallion_sea_cucumber: 'cook_xp',
+  garlic_lobster: 'cook_double',
+  buddha_jumps: 'sell_up',
 };
 
 {
@@ -525,6 +547,8 @@ export type HudBuffIconKey =
   | 'sell_up'
   | 'cook_xp'
   | 'cook_double'
+  | 'cook_mastery_2x'
+  | 'secret_vision'
   | 'chef_fire';
 
 export const CHEF_FIRE_MS = 15 * 60 * 1000;
@@ -548,7 +572,13 @@ export interface HudBuff {
 export function buffIconKey(kind: DishEffectId): HudBuffIconKey | null {
   if (dishEffectDef(kind).timing === 'instant') return null;
   if (kind === 'stall_leaf' || kind === 'stall_fish' || kind === 'stall_meat') return kind;
-  if (kind === 'luck_rare' || kind === 'luck_epic' || kind === 'cook_double') return kind;
+  if (
+    kind === 'luck_rare'
+    || kind === 'luck_epic'
+    || kind === 'cook_double'
+    || kind === 'cook_mastery_2x'
+    || kind === 'secret_vision'
+  ) return kind;
   const fam = buffFamily(kind);
   if (
     fam === 'steps'
@@ -563,6 +593,8 @@ export function buffIconKey(kind: DishEffectId): HudBuffIconKey | null {
 
 export function buffIconPath(icon: HudBuffIconKey): string {
   if (icon === 'chef_fire') return 'subpkg_kitchen/ui_chef_fire.png';
+  if (icon === 'secret_vision') return 'subpkg_images/special_secret_lantern.png';
+  if (icon === 'cook_mastery_2x') return 'subpkg_images/special_secret_scroll.png';
   return `subpkg_images/buff_${icon}.png`;
 }
 
@@ -579,6 +611,8 @@ export const HUD_BUFF_ICON_KEYS: HudBuffIconKey[] = [
   'sell_up',
   'cook_xp',
   'cook_double',
+  'cook_mastery_2x',
+  'secret_vision',
   'chef_fire',
 ];
 
@@ -642,6 +676,13 @@ export function kitchenHasCookDouble<T extends { kitchenBuffs?: KitchenBuff[]; k
   return liveKitchenBuffs(save, now).some((buff) => buff.kind === 'cook_double');
 }
 
+export function kitchenHasMasteryDouble<T extends { kitchenBuffs?: KitchenBuff[]; kitchenBuff?: KitchenBuff }>(
+  save: T,
+  now = Date.now(),
+): boolean {
+  return liveKitchenBuffs(save, now).some((buff) => buff.kind === 'cook_mastery_2x');
+}
+
 function dropKitchenKind<T extends { kitchenBuffs?: KitchenBuff[]; kitchenBuff?: KitchenBuff }>(
   save: T,
   kind: DishEffectId,
@@ -669,17 +710,42 @@ export function consumeCookDoubleBuff<T extends { kitchenBuffs?: KitchenBuff[]; 
   return dropKitchenKind(save, 'cook_double', now);
 }
 
+export function consumeMasteryDoubleBuff<T extends { kitchenBuffs?: KitchenBuff[]; kitchenBuff?: KitchenBuff }>(
+  save: T,
+  now = Date.now(),
+): T {
+  return dropKitchenKind(save, 'cook_mastery_2x', now);
+}
+
+export function outingHasSecretVision<T extends { outingBuffs?: OutingBuff[]; outingBuff?: OutingBuff }>(
+  save: T,
+): boolean {
+  return liveOutingBuffs(save).some((buff) => buff.kind === 'secret_vision');
+}
+
+export function consumeSecretVisionBuff<T extends { outingBuffs?: OutingBuff[]; outingBuff?: OutingBuff }>(
+  save: T,
+): T {
+  const live = liveOutingBuffs(save);
+  const next = live.filter((buff) => buff.kind !== 'secret_vision');
+  if (next.length === live.length) return save;
+  return { ...save, outingBuffs: next };
+}
+
 /**
  * 各加成什么时候消失（只在自己的场景触发后踩掉，别的路径不许顺手清）：
  * - 体力 / 街坊马上再来：吃下去当场结算，不入档
  * - 售价 ×：吃下去开始计时，窗口内每次卖菜都加成，到点自己过期
- * - 下一锅经验 / 下一锅出两份：只在炒菜成功并真正套上后消耗
+ * - 下一锅经验 / 下一锅出两份 / 下一锅熟练度 ×2：只在炒菜成功并真正套上后消耗
  * - 天色 / 运势 / 进场费 / 篮子格 / 偏摊：只在「正式出门」start 套进这趟 run 之后，收摊时消耗
- *   进冰箱、特殊市场、只逛选点、出门中途捡一份，都不该动厨房加成，也不该提前清没套过的出门加成
+ * - 晨雾秘境迷雾全开（secret_vision）：只在进入晨雾秘境并生效时消耗，逛普通菜场绝不误清
  */
 export function consumeOutingBuffs<T extends { outingBuffs?: OutingBuff[]; outingBuff?: OutingBuff }>(save: T): T {
-  if (!liveOutingBuffs(save).length) return save;
-  return { ...save, outingBuffs: [] };
+  const live = liveOutingBuffs(save);
+  if (!live.length) return save;
+  const keep = live.filter((buff) => buff.kind === 'secret_vision');
+  if (keep.length === live.length) return save;
+  return { ...save, outingBuffs: keep };
 }
 
 /** @deprecated 用 consumeOutingBuffs；厨房加成绝不能走这条 */

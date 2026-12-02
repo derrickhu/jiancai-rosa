@@ -1,5 +1,5 @@
 import { MARKETS, type MarketId } from './destinations';
-import { GOD_PICK, PICKLE_ITEM_IDS, getItem, marketFoodIds, sellPrice, type Quality } from './items';
+import { GOD_PICK, PICKLE_ITEM_IDS, SECRET_ITEM_IDS, getItem, marketFoodIds, sellPrice, type Quality } from './items';
 import type { Rarity } from './rarity';
 
 export type RecipeId =
@@ -26,7 +26,8 @@ export type RecipeId =
   | 'chive_egg' | 'cilantro_egg' | 'onion_egg' | 'pepper_potato' | 'onion_potato'
   | 'tomato_tofu' | 'radish_tofu' | 'sprout_chive' | 'braised_eggplant' | 'garlic_pumpkin'
   | 'home_tofu' | 'garlic_clam' | 'mushroom_yam_soup' | 'shrimp_egg' | 'shrimp_tofu'
-  | 'braised_hairtail' | 'bamboo_chicken' | 'yellowfish_tofu' | 'crab_tofu';
+  | 'braised_hairtail' | 'bamboo_chicken' | 'yellowfish_tofu' | 'crab_tofu'
+  | 'morel_chicken' | 'abalone_pork' | 'truffle_wagyu' | 'scallion_sea_cucumber' | 'garlic_lobster' | 'buddha_jumps';
 
 export interface RecipeFood {
   uid?: string;
@@ -266,6 +267,14 @@ export const RECIPES: RecipeDef[] = [
   dish('bamboo_chicken', '春笋炖鸡', '荤', 'epic', '雨后嫩春笋吸尽鸡汤金油，山野鲜气扑面而来。', ['bamboo_shoot', 'chicken_leg']),
   dish('yellowfish_tofu', '黄鱼炖豆腐', '水产', 'epic', '金鳞黄鱼慢煨成奶白浓汤，千滚豆腐嫩如凝脂。', ['yellowfish', 'tofu']),
   dish('crab_tofu', '蟹黄豆腐', '水产', 'legendary', '澄黄蟹膏熬化进热油，每一块嫩豆腐都裹着金沙。', ['crab', 'tofu', 'tofu']),
+
+  // ── 晨雾秘境·古集御膳私房菜（需灶台 Lv.10–14 开火，秘境奇遇/通宝兑珍阁解锁） ──
+  dish('morel_chicken', '羊肚菌炖鸡', '汤', 'epic', '土砂锅慢煨一盅金汤，羊肚菌吸尽鸡油，掀盖香透整条古巷。', ['morel', 'chicken_leg', 'ginger']),
+  dish('abalone_pork', '鲍鱼红烧肉', '荤', 'epic', '浓油赤酱收得琥珀发亮，鲍肉弹韧、五花糯化，一盘顶一席。', ['abalone', 'pork_belly', 'ginger']),
+  dish('truffle_wagyu', '黑松露和牛粒', '荤', 'legendary', '滚烫铸铁盘炙出焦香牛肉粒，刨两片黑松露，食客闻香落座。', ['truffle', 'wagyu', 'garlic']),
+  dish('scallion_sea_cucumber', '葱烧海参', '水产', 'legendary', '焦糖葱段熬出醇厚琥珀汁，黑参吸汁软糯，尽显大厨火候。', ['sea_cucumber', 'scallion', 'scallion', 'ginger']),
+  dish('garlic_lobster', '蒜蓉开背龙虾', '水产', 'legendary', '整只锦绣龙虾开背铺满金银蒜，底下的粉丝比肉还先被抢光。', ['lobster', 'garlic', 'garlic', 'vermicelli']),
+  dish('buddha_jumps', '佛跳墙', '汤', 'legendary', '鲍参贝茸火腿齐聚珐琅坛，文火煨足半日，坛启荤香飘四邻。', ['abalone', 'sea_cucumber', 'dried_scallop', 'matsutake', 'ham']),
 ];
 
 /** 两道菜去重后的食材种类不能撞车，份数不同也算重复。 */
@@ -298,6 +307,15 @@ export const PICKLE_RECIPE_IDS: readonly RecipeId[] = [
   'jade_garlic_tofu',
   'sauerkraut_fish',
   'chopped_chili_fish',
+];
+
+export const SECRET_RECIPE_IDS: readonly RecipeId[] = [
+  'morel_chicken',
+  'abalone_pork',
+  'truffle_wagyu',
+  'scallion_sea_cucumber',
+  'garlic_lobster',
+  'buddha_jumps',
 ];
 
 /** 还留在表里，图鉴 / 菜谱本 / 下锅都不露。 */
@@ -345,6 +363,7 @@ export const HIDDEN_RECIPE_IDS: ReadonlySet<RecipeId> = new Set([
   'yellowfish_tofu',
   'crab_tofu',
   ...PICKLE_RECIPE_IDS,
+  ...SECRET_RECIPE_IDS,
 ]);
 
 export function listedRecipes(
@@ -479,11 +498,17 @@ export interface RecipeUnlockView {
 
 /** 固定特调菜谱的内部灶台等级门槛（0 对应界面 1 级灶台，依此类推）。 */
 const SPECIAL_RECIPE_MIN_TABLE: Partial<Record<RecipeId, number>> = {
-  crispy_cucumber_egg: 3, // 4级灶台
-  jade_garlic_tofu: 5,    // 6级灶台
-  sauerkraut_fish: 6,     // 7级灶台
-  chopped_chili_fish: 9,  // 10级灶台
-  wild_fish_soup: 6,      // 7级灶台
+  crispy_cucumber_egg: 3,   // 4级灶台
+  jade_garlic_tofu: 5,      // 6级灶台
+  sauerkraut_fish: 6,       // 7级灶台
+  chopped_chili_fish: 9,    // 10级灶台
+  wild_fish_soup: 6,        // 7级灶台
+  morel_chicken: 9,         // 10级灶台
+  abalone_pork: 10,         // 11级灶台
+  truffle_wagyu: 11,        // 12级灶台
+  scallion_sea_cucumber: 11,// 12级灶台
+  garlic_lobster: 12,       // 13级灶台
+  buddha_jumps: 13,         // 14级灶台
 };
 
 const _ingMinMarketLevelCache = new Map<string, number>();
@@ -497,6 +522,10 @@ function ingredientMinMarketUnlockLevel(defId: string): number {
   if (PICKLE_ITEM_IDS.has(defId)) {
     _ingMinMarketLevelCache.set(defId, 5);
     return 5;
+  }
+  if (SECRET_ITEM_IDS.has(defId)) {
+    _ingMinMarketLevelCache.set(defId, 8);
+    return 8;
   }
   if (defId === 'chicken_wing') {
     _ingMinMarketLevelCache.set(defId, 16);

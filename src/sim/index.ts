@@ -26,3 +26,7 @@ export * from './specialMarkets';
 export * from './marketExploration';
 export * from './p2Systems';
 export * from './marketWeather';
+export * from './secretShop';
+export * from './mergeFruit';
+export * from './diceBoard';
+export * from './secretMarket';

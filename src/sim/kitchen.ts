@@ -5,10 +5,12 @@ import {
   applyEatEffects,
   consumeCookDoubleBuff,
   consumeCookXpBuff,
+  consumeMasteryDoubleBuff,
   grantDirectKitchenBuff,
   grantDirectOutingBuff,
   kitchenCookXpMul,
   kitchenHasCookDouble,
+  kitchenHasMasteryDouble,
   kitchenSellMul,
   migrateKitchenBuffs,
   migrateOutingBuffs,
@@ -109,6 +111,7 @@ export {
   recipeSellPrice,
   listedRecipes,
   HIDDEN_RECIPE_IDS,
+  SECRET_RECIPE_IDS,
   START_RECIPES,
   TABLE_UNLOCKS,
   COOK_UNLOCK_AT,
@@ -135,6 +138,7 @@ import {
   type PickleJarSlot,
   type StrayCatState,
 } from './p2Systems';
+import { migrateSecretShop, type SecretShopState } from './secretShop';
 
 /** 1 级满体力。每升一级上限再加 STAMINA_PER_LEVEL。 */
 export const STAMINA_MAX = 10;
@@ -355,6 +359,14 @@ export interface KitchenSave {
   tutorialStep: number;
   /** 新手礼金是否已点领取。 */
   tutorialGiftClaimed: boolean;
+  /** 晨雾秘境通用货币：古集通宝。 */
+  secretCoins?: number;
+  /** 古集暗标铺每日货架状态。 */
+  secretShop?: SecretShopState;
+  /** 《竹筐叠鲜果》历史最高分。 */
+  secretBestMerge?: number;
+  /** 《古集掷骰巡街》历史最高通宝收益。 */
+  secretBestDice?: number;
 }
 
 export type DailyAdLimitKey =
@@ -366,7 +378,11 @@ export type DailyAdLimitKey =
   | 'daily_extra'
   | 'pickle_boost'
   | 'cat_treat'
-  | 'unpack_vip';
+  | 'unpack_vip'
+  | 'secret_entry'
+  | 'secret_lantern'
+  | 'secret_bonus'
+  | 'secret_shop_refresh';
 
 export const DAILY_AD_LIMITS: Record<DailyAdLimitKey, number> = {
   gacha_free: 1,
@@ -378,6 +394,10 @@ export const DAILY_AD_LIMITS: Record<DailyAdLimitKey, number> = {
   pickle_boost: 3,
   cat_treat: 2,
   unpack_vip: 3,
+  secret_entry: 1,
+  secret_lantern: 2,
+  secret_bonus: 3,
+  secret_shop_refresh: 1,
 };
 
 /** 按菜谱品阶差异化的铜勺 / 银勺 / 金勺累计下锅门槛：品质越高所需锅数越精炼，低阶家常菜需长期掌勺积累。 */
@@ -735,6 +755,10 @@ export function defaultSave(now = Date.now()): KitchenSave {
     seenGuides: [],
     tutorialStep: 0,
     tutorialGiftClaimed: false,
+    secretCoins: 0,
+    secretShop: undefined,
+    secretBestMerge: 0,
+    secretBestDice: 0,
   };
 }
 
@@ -850,6 +874,19 @@ export function normalizeSave(raw: Partial<KitchenSave> | null, now = Date.now()
       ? Math.floor((raw as KitchenSave).tutorialStep)
       : 99,
     tutorialGiftClaimed: !!(raw as KitchenSave).tutorialGiftClaimed,
+    secretCoins: typeof (raw as KitchenSave).secretCoins === 'number'
+      && Number.isFinite((raw as KitchenSave).secretCoins)
+      ? Math.max(0, Math.floor((raw as KitchenSave).secretCoins!))
+      : 0,
+    secretShop: migrateSecretShop((raw as KitchenSave).secretShop),
+    secretBestMerge: typeof (raw as KitchenSave).secretBestMerge === 'number'
+      && Number.isFinite((raw as KitchenSave).secretBestMerge)
+      ? Math.max(0, Math.floor((raw as KitchenSave).secretBestMerge!))
+      : 0,
+    secretBestDice: typeof (raw as KitchenSave).secretBestDice === 'number'
+      && Number.isFinite((raw as KitchenSave).secretBestDice)
+      ? Math.max(0, Math.floor((raw as KitchenSave).secretBestDice!))
+      : 0,
   };
   next.basketLevel = next.furnLevels.basket;
   next.fridgeExtra = next.furnLevels.fridge > 0 || next.furnLevels.foam > 0;
@@ -1503,7 +1540,8 @@ function cookRecipeOnce(
   }
   const first = !save.recipesCooked.includes(recipeId);
   const recipesCooked = first ? [...save.recipesCooked, recipeId] : save.recipesCooked;
-  const newCooked = prevCooked + 1;
+  const mastery2x = kitchenHasMasteryDouble(save);
+  const newCooked = prevCooked + (mastery2x ? 2 : 1);
   const recipeCookCounts: Partial<Record<RecipeId, number>> = {
     ...(save.recipeCookCounts ?? {}),
     [recipeId]: newCooked,
@@ -1528,6 +1566,7 @@ function cookRecipeOnce(
   }, gained);
   granted = { ...granted, save: consumeCookXpBuff(granted.save) };
   if (singleDouble) granted = { ...granted, save: consumeCookDoubleBuff(granted.save) };
+  if (mastery2x) granted = { ...granted, save: consumeMasteryDoubleBuff(granted.save) };
   return {
     save: granted.save,
     xp: granted.gained,

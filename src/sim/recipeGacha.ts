@@ -1,9 +1,10 @@
 import { MARKETS } from './destinations';
-import { GOD_PICK, ITEMS, PICKLE_ITEM_IDS, getItem, marketFoodIds } from './items';
+import { GOD_PICK, ITEMS, PICKLE_ITEM_IDS, SECRET_ITEM_IDS, getItem, marketFoodIds } from './items';
 import {
   HIDDEN_RECIPE_IDS,
   PICKLE_RECIPE_IDS,
   RECIPES,
+  SECRET_RECIPE_IDS,
   isRecipeStoveReady,
   isRecipeUnlocked,
   recipeById,
@@ -23,6 +24,7 @@ export const RECIPE_GACHA_SKIP = new Set<RecipeId>([
   'spinach_egg_soup' as RecipeId,
   'ham_melon_soup' as RecipeId,
   ...PICKLE_RECIPE_IDS,
+  ...SECRET_RECIPE_IDS,
 ]);
 
 /** 单抽新谱基础率 28% + 连续 3 箱未出谱则第 4 箱必出新谱（综合约 3.1 抽 1 本新谱）。 */
@@ -43,11 +45,11 @@ const FOOD_WEIGHT: Record<Rarity, number> = {
 };
 
 export const RECIPE_GACHA_FOODS: string[] = ITEMS
-  .filter((it) => it.id !== GOD_PICK.id && !PICKLE_ITEM_IDS.has(it.id) && FOOD_WEIGHT[it.rarity] > 0)
+  .filter((it) => it.id !== GOD_PICK.id && !PICKLE_ITEM_IDS.has(it.id) && !SECRET_ITEM_IDS.has(it.id) && FOOD_WEIGHT[it.rarity] > 0)
   .map((it) => it.id);
 
 const MASTER_DELICACY_FOODS: string[] = ITEMS
-  .filter((it) => it.id !== GOD_PICK.id && !PICKLE_ITEM_IDS.has(it.id) && (it.rarity === 'epic' || it.rarity === 'legendary'))
+  .filter((it) => it.id !== GOD_PICK.id && !PICKLE_ITEM_IDS.has(it.id) && !SECRET_ITEM_IDS.has(it.id) && (it.rarity === 'epic' || it.rarity === 'legendary'))
   .map((it) => it.id);
 
 const MASTER_PICKLE_FOODS: string[] = [...PICKLE_ITEM_IDS];

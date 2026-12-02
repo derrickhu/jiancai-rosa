@@ -1,6 +1,9 @@
 import {
   MARKETS,
   MARKET_ART,
+  MERGE_FRUIT_TIERS,
+  SECRET_ITEM_LIST,
+  SECRET_NODE_META,
   SPECIAL_MARKETS,
   VEHICLES,
   getSpecialMarket,
@@ -13,7 +16,7 @@ import {
   type SpecialMarketId,
 } from '@/sim';
 import { CARD_FRAME } from '@/gameobjects/market/MapView';
-import { HUD_ICON, MARKET_PROP_ART, UI_BTN } from '@/utils/ui';
+import { HUD_ICON, MARKET_PROP_ART, P0_ART, UI_BTN } from '@/utils/ui';
 
 /** 出门过场整图。厨房启动时预载，点门不用再等一堆菜图。 */
 export const OUTING_CURTAIN = 'subpkg_images/outing_curtain.jpg';
@@ -63,7 +66,55 @@ export function destinationBootPaths(): string[] {
     ...MARKETS.map((m) => m.thumb),
     ...SPECIAL_MARKETS.map((m) => m.thumb),
     ...VEHICLES.map((v) => v.art),
+    'subpkg_images/dest_secret_mist.jpg',
+    'subpkg_images/special_secret_coin.png',
+    'subpkg_images/special_secret_lantern.png',
+    'subpkg_images/special_secret_scroll.png',
   ];
+}
+
+/** 进入「晨雾秘境」过场时统一预载全套迷宫、两款小游戏与珍稀食材素材，确保局内零卡顿。 */
+export function secretMarketBootPaths(): string[] {
+  return [...new Set([
+    'subpkg_images/special_secret_maze_bg.jpg',
+    'subpkg_images/special_secret_merge_bg.jpg',
+    'subpkg_images/special_secret_dice_bg.jpg',
+    'subpkg_images/special_secret_coin.png',
+    'subpkg_images/special_secret_lantern.png',
+    'subpkg_images/special_secret_scroll.png',
+    'subpkg_images/special_secret_jade_melon.png',
+    'subpkg_images/special_secret_pawn.png',
+    'subpkg_images/special_secret_chest.png',
+    'subpkg_images/special_secret_fog.png',
+    'subpkg_images/special_secret_dice_1.png',
+    'subpkg_images/special_secret_dice_2.png',
+    'subpkg_images/special_secret_dice_3.png',
+    'subpkg_images/special_secret_dice_4.png',
+    'subpkg_images/special_secret_dice_5.png',
+    'subpkg_images/special_secret_dice_6.png',
+    ...Object.values(SECRET_NODE_META).map((m) => m.cardPath),
+    ...MERGE_FRUIT_TIERS.map((t) => t.assetPath),
+    ...SECRET_ITEM_LIST.map((id) => `subpkg_images/${id}.png`),
+    CARD_FRAME,
+    'subpkg_images/scene_pk_plaque.png',
+    'subpkg_images/scene_pk_recipe_sheet.png',
+    'subpkg_images/scene_pk_seal.png',
+    'subpkg_images/scene_pk_cellar_wall.png',
+    'subpkg_images/scene_gacha_wall.png',
+    'subpkg_images/mushroom.png',
+    MARKET_PROP_ART.mysterySack,
+    P0_ART.adClapper,
+    HUD_ICON.coin,
+    HUD_ICON.clock,
+    HUD_ICON.basket,
+    HUD_ICON.back,
+    HUD_ICON.leave,
+    UI_BTN.terracotta,
+    UI_BTN.cream,
+    UI_BTN.wood,
+    UI_BTN.olive,
+    UI_BTN.gold,
+  ])];
 }
 
 export function specialBootPaths(id: SpecialMarketId): string[] {

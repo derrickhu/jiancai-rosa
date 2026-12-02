@@ -11,6 +11,7 @@ import {
   FRIDGE_STACK,
   MARKETS,
   PICKLE_ITEM_IDS,
+  SECRET_ITEM_IDS,
   cookableUnlockedRecipes,
   fridgeCap,
   fridgeItemName,
@@ -160,6 +161,7 @@ interface FridgeInventorySnapshot {
 
 function findFoodSourceLabel(defId: string, level: number): string {
   if (PICKLE_ITEM_IDS.has(defId)) return '老坛腌制';
+  if (SECRET_ITEM_IDS.has(defId)) return '晨雾秘境';
   if (defId === 'chicken_wing') return '街坊/抽谱';
   const unlockedHits = MARKETS.filter((m) => m.unlockLevel <= level && marketFoodIds(m.id).includes(defId));
   if (unlockedHits.length > 0) {

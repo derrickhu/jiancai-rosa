@@ -113,6 +113,21 @@ import {
   useCatCanByAd,
   type PickleFormulaId,
 } from '@/sim/p2Systems';
+import {
+  buySecretCoinOffer as simBuySecretCoinOffer,
+  buySecretGoldOffer as simBuySecretGoldOffer,
+  ensureSecretShop as simEnsureSecretShop,
+  refreshSecretGoldShop as simRefreshSecretGoldShop,
+  refreshSecretGoldShopByAd as simRefreshSecretGoldShopByAd,
+  type SecretShopBuyResult,
+} from '@/sim/secretShop';
+import {
+  paySecretMarketEntry,
+  settleSecretMarketToSave,
+  type SecretMarketRun,
+  type SecretRunSettlement,
+} from '@/sim/secretMarket';
+import { canUseDailyAd, markDailyAdUsed, type DailyAdLimitKey } from '@/sim/kitchen';
 
 export interface CookLevelUp {
   from: number;
@@ -1258,6 +1273,108 @@ class KitchenManagerClass {
     if (res.tickets > 0) parts.push(`菜谱券×${res.tickets}`);
     Platform.showToast(`阿橘谢礼：${parts.join(' · ')}`, 'success');
     return { ok: true, ...res };
+  }
+
+  // ── 晨雾秘境 · 古集暗标铺 ─────────────────────────────────────
+
+  enterSecretMarket(opts?: { byAd?: boolean }): { ok: boolean; run?: SecretMarketRun; goldCost: number; visionAll: boolean; error?: string } {
+    const cur = regenNow();
+    const res = paySecretMarketEntry(cur, Date.now(), opts);
+    if (res.error || !res.run) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error ?? '暂时无法进入晨雾秘境');
+      return { ok: false, goldCost: res.goldCost, visionAll: false, error: res.error };
+    }
+    if (res.goldCost > 0) AudioManager.play('coin_spend');
+    else AudioManager.play('event_pop');
+    SaveManager.replace(res.save);
+    this.emit();
+    return { ok: true, run: res.run, goldCost: res.goldCost, visionAll: res.visionAll };
+  }
+
+  canUseAdQuota(key: DailyAdLimitKey): boolean {
+    return canUseDailyAd(this.save, key);
+  }
+
+  consumeAdQuota(key: DailyAdLimitKey): void {
+    SaveManager.replace(markDailyAdUsed(this.save, key));
+    this.emit();
+  }
+
+  refreshSecretShopByAd(): boolean {
+    const res = simRefreshSecretGoldShopByAd(this.save);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return false;
+    }
+    AudioManager.play('event_pop');
+    SaveManager.replace(res.save);
+    this.emit();
+    Platform.showToast('看广告免费换了一批暗标新货！', 'success');
+    return true;
+  }
+
+  settleSecretMarket(run: SecretMarketRun): SecretRunSettlement {
+    const res = settleSecretMarketToSave(this.save, run);
+    SaveManager.replace(res.save);
+    this.emit();
+    if (res.unlockedRecipes.length > 0) {
+      this.enqueueRecipeUnlocks(res.unlockedRecipes.map((r) => r.id), 350);
+    }
+    return res;
+  }
+
+  ensureSecretShop(): void {
+    const next = simEnsureSecretShop(this.save);
+    if (next === this.save) return;
+    SaveManager.replace(next);
+    this.emit();
+  }
+
+  buySecretGoldOffer(offerId: string, targetRecipeId?: RecipeId): SecretShopBuyResult {
+    const res = simBuySecretGoldOffer(this.save, offerId, Date.now(), targetRecipeId);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return res;
+    }
+    AudioManager.play('coin_spend');
+    SaveManager.replace(res.save);
+    this.emit();
+    if (res.toast) Platform.showToast(res.toast, 'success');
+    return res;
+  }
+
+  refreshSecretShop(): boolean {
+    const res = simRefreshSecretGoldShop(this.save);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return false;
+    }
+    AudioManager.play('coin_spend');
+    SaveManager.replace(res.save);
+    this.emit();
+    Platform.showToast(`暗标货架已刷新（-${res.cost}金）`, 'success');
+    return true;
+  }
+
+  buySecretCoinOffer(catalogId: string, targetRecipeId?: RecipeId): SecretShopBuyResult {
+    const res = simBuySecretCoinOffer(this.save, catalogId, targetRecipeId);
+    if (res.error) {
+      AudioManager.play('ui_deny');
+      Platform.showToast(res.error);
+      return res;
+    }
+    AudioManager.play(res.recipeUnlock ? 'recipe_paper' : 'coin_gain');
+    SaveManager.replace(res.save);
+    this.emit();
+    if (res.recipeUnlock) {
+      this.enqueueRecipeUnlocks([res.recipeUnlock], 250);
+    }
+    if (res.toast) Platform.showToast(res.toast, 'success');
+    return res;
   }
 }
 

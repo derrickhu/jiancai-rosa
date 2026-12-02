@@ -1,10 +1,11 @@
-import { GOD_PICK, ITEMS, PICKLE_ITEM_IDS, getItem, type ItemDef } from './items';
+import { GOD_PICK, ITEMS, PICKLE_ITEM_IDS, SECRET_ITEM_IDS, getItem, type ItemDef } from './items';
 import {
   COOK_UNLOCK_AT,
   HIDDEN_RECIPE_IDS,
   MARKET_RECIPE_POOL,
   PICKLE_RECIPE_IDS,
   RECIPES,
+  SECRET_RECIPE_IDS,
   START_RECIPES,
   TABLE_UNLOCKS,
   isRecipeId,
@@ -122,6 +123,7 @@ export function dexObtainHint(kind: DexEntryKind, id: string): string {
   if (kind === 'food') {
     if (id === GOD_PICK.id) return '获取途径：菜场偶遇「小鱼」带回家或检视识破真身。';
     if (PICKLE_ITEM_IDS.has(id)) return '获取途径：自家厨房「老坛腌制坊」封坛发酵产出。';
+    if (SECRET_ITEM_IDS.has(id)) return '获取途径：厨艺 Lv.8 解锁「晨雾秘境」探索、小游戏过关或「古集暗标铺」获取。';
     if (id === 'chicken_wing') return '获取途径：街坊点菜谢礼、游戏圈补给、菜谱盲盒或阿橘叼回。';
     const def = getItem(id);
     if (FRUIT.has(id) && id !== 'chestnut') {
@@ -140,6 +142,7 @@ export function dexObtainHint(kind: DexEntryKind, id: string): string {
   const stoveSuffix = needStove > 1 ? `\n火候要求：烹饪台升至 Lv.${needStove} 可开火。` : '';
   if (id === 'wild_fish_soup') return `获取途径：识破或带回「野生大黄鱼」即可领悟此秘方。${stoveSuffix}`;
   if (PICKLE_RECIPE_IDS.includes(id)) return `获取途径：在「老坛腌制坊」首次揭盖收获对应腌菜时领悟。${stoveSuffix}`;
+  if (SECRET_RECIPE_IDS.includes(id)) return `获取途径：前往「晨雾秘境」探索奇遇，或在「古集暗标铺 · 通宝兑珍阁」兑换。${stoveSuffix}`;
   if (START_RECIPES.includes(id)) return '获取途径：开局自带家常手艺。';
   for (const [lvStr, grant] of Object.entries(COOK_UNLOCK_AT)) {
     const list = typeof grant === 'string' ? [grant] : grant;
@@ -188,7 +191,8 @@ export type DexStampSetId =
   | 'butcher_craft'
   | 'estuary_feast'
   | 'orchard_aroma'
-  | 'chef_banquet';
+  | 'chef_banquet'
+  | 'secret_feast';
 
 export interface DexStampMember {
   kind: DexEntryKind;
@@ -371,6 +375,25 @@ export const DEX_STAMP_SETS: readonly DexStampSetDef[] = [
       { kind: 'dish', id: 'dragon_beef' },
     ],
     bonus: { staminaBonus: 2 },
+  },
+  {
+    id: 'secret_feast',
+    title: '晨雾秘珍录',
+    subtitle: '晨雾深处古集开，山珍海味入御厨。',
+    accent: 0x9B4B2A,
+    rewardGold: 220,
+    rewardTickets: 2,
+    buffLabel: '永久加成：熟菜售卖与街坊交菜赏金 +8%',
+    members: [
+      { kind: 'food', id: 'morel' },
+      { kind: 'food', id: 'abalone' },
+      { kind: 'food', id: 'truffle' },
+      { kind: 'food', id: 'sea_cucumber' },
+      { kind: 'food', id: 'wagyu' },
+      { kind: 'food', id: 'lobster' },
+      { kind: 'dish', id: 'buddha_jumps' },
+    ],
+    bonus: { dishSellMul: 1.08 },
   },
 ];
 

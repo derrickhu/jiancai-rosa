@@ -284,6 +284,10 @@
       },
       {
         "type": "file",
+        "value": "subpkg_images/dest_secret_mist.jpg"
+      },
+      {
+        "type": "file",
         "value": "subpkg_images/dest_shanwu.jpg"
       },
       {
@@ -301,6 +305,10 @@
       {
         "type": "file",
         "value": "subpkg_images/dest_tiantou.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/dish_abalone_pork.png"
       },
       {
         "type": "file",
@@ -337,6 +345,10 @@
       {
         "type": "file",
         "value": "subpkg_images/dish_broccoli_garlic.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/dish_buddha_jumps.png"
       },
       {
         "type": "file",
@@ -412,6 +424,10 @@
       },
       {
         "type": "file",
+        "value": "subpkg_images/dish_garlic_lobster.png"
+      },
+      {
+        "type": "file",
         "value": "subpkg_images/dish_garlic_pumpkin.png"
       },
       {
@@ -472,6 +488,10 @@
       },
       {
         "type": "file",
+        "value": "subpkg_images/dish_morel_chicken.png"
+      },
+      {
+        "type": "file",
         "value": "subpkg_images/dish_mushroom_bokchoy.png"
       },
       {
@@ -529,6 +549,10 @@
       {
         "type": "file",
         "value": "subpkg_images/dish_rape_tofu.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/dish_scallion_sea_cucumber.png"
       },
       {
         "type": "file",
@@ -593,6 +617,10 @@
       {
         "type": "file",
         "value": "subpkg_images/dish_tremella_lily_soup.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/dish_truffle_wagyu.png"
       },
       {
         "type": "file",
@@ -1081,6 +1109,94 @@
       {
         "type": "file",
         "value": "subpkg_images/special_fish_splash.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_card_dice.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_card_merchant.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_card_merge.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_card_shrine.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_card_stall.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_card_vault.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_chest.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_coin.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_1.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_2.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_3.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_4.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_5.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_6.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_dice_bg.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_fog.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_jade_melon.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_lantern.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_maze_bg.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_merge_bg.jpg"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_pawn.png"
+      },
+      {
+        "type": "file",
+        "value": "subpkg_images/special_secret_scroll.png"
       },
       {
         "type": "file",

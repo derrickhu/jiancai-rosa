@@ -8,8 +8,13 @@ import { KitchenManager } from '@/managers/KitchenManager';
 import { RunManager } from '@/managers/RunManager';
 import {
   MARKET_PLAN,
+  SECRET_DAILY_LIMIT,
+  SECRET_ENTRY_STAMINA,
+  SECRET_ITEM_LIST,
+  SECRET_MARKET_UNLOCK_LEVEL,
   VEHICLES,
   buffIconPath,
+  canEnterSecretMarket,
   cookXpView,
   dailyMarketWeather,
   explorePercent,
@@ -20,8 +25,12 @@ import {
   marketExploreFoods,
   marketsForVehicle,
   neighborVehicle,
+  outingHasSecretVision,
   ownsRouteToMarket,
   ownsVehicle,
+  secretMarketUnlocked,
+  secretNextEntryGoldCost,
+  secretRunsLeftToday,
   specialLootIds,
   specialMarketForVehicle,
   staminaMax,
@@ -69,7 +78,9 @@ import {
 } from '@/utils/assets';
 import { OutingCurtain } from '@/gameobjects/ui/OutingCurtain';
 import { MarketLootPanel } from '@/gameobjects/ui/MarketLootPanel';
-import { marketBootPaths, specialBootPaths } from '@/utils/outingAssets';
+import { SecretShopPanel } from '@/gameobjects/ui/SecretShopPanel';
+import { marketBootPaths, secretMarketBootPaths, specialBootPaths } from '@/utils/outingAssets';
+import { SecretMarketScene } from '@/scenes/SecretMarketScene';
 import { SpecialMarketScene } from '@/scenes/SpecialMarketScene';
 import { TutorialManager, TutorialStep } from '@/managers/TutorialManager';
 import { TutorialOverlay, stageRectOf, type TutorialTarget } from '@/gameobjects/ui/TutorialOverlay';
@@ -122,6 +133,7 @@ export class DestinationScene implements Scene {
   private _scroller: VerticalScroller;
   private _browse: VehicleId = 'walk';
   private _loot = new MarketLootPanel();
+  private _secretShop = new SecretShopPanel();
   private _xiangkoGo: PIXI.Container | null = null;
   private _firstWeatherTag: PIXI.Container | null = null;
   private _paintQueued = false;
@@ -155,7 +167,7 @@ export class DestinationScene implements Scene {
     this._inspectHost.visible = false;
     this._scroller = new VerticalScroller(this.container, {
       slop: DRAG_SLOP,
-      visible: () => !!this.container.parent && !this._loot._isOpen && !this._inspect,
+      visible: () => !!this.container.parent && !this._loot._isOpen && !this._secretShop._isOpen && !this._inspect,
     });
   }
 
@@ -180,6 +192,7 @@ export class DestinationScene implements Scene {
     this._scroller.clear();
     this._scroller.disable();
     this._loot.close(true);
+    this._secretShop.close(true);
     this._xiangkoGo = null;
     this._firstWeatherTag = null;
     this._inspect = null;
@@ -230,6 +243,8 @@ export class DestinationScene implements Scene {
 
     const watchList: string[] = [
       DEST_BG,
+      'subpkg_images/dest_secret_mist.jpg',
+      'subpkg_images/special_secret_coin.png',
       HUD_ICON.destBanner,
       HUD_ICON.player,
       HUD_ICON.coin,
@@ -284,16 +299,22 @@ export class DestinationScene implements Scene {
       ? specialMarketForVehicle(this._browse)
       : null;
     const special = specialId ? getSpecialMarket(specialId) : null;
-    const cardCount = spots.length + (special ? 1 : 0);
+    const showSecret = !TutorialManager.isActive && offer !== 'locked';
+    const cardCount = (showSecret ? 1 : 0) + spots.length + (special ? 1 : 0);
     const cardStep = CARD_H + CARD_GAP;
     const contentH = cardCount > 0 ? cardCount * CARD_H + Math.max(0, cardCount - 1) * CARD_GAP + 8 : listH;
 
     const list = new PIXI.Container();
+    let idxOffset = 0;
+    if (showSecret) {
+      list.addChild(this._secretMistCard(20, 0, w - 40, CARD_H, onReady));
+      idxOffset = 1;
+    }
     spots.forEach((market, i) => {
-      list.addChild(this._card(market, 20, i * cardStep, w - 40, CARD_H, onReady));
+      list.addChild(this._card(market, 20, (i + idxOffset) * cardStep, w - 40, CARD_H, onReady));
     });
     if (special) {
-      list.addChild(this._specialCard(special, 20, spots.length * cardStep, w - 40, CARD_H, onReady));
+      list.addChild(this._specialCard(special, 20, (spots.length + idxOffset) * cardStep, w - 40, CARD_H, onReady));
     }
     if (!cardCount) {
       const emptySlip = new PIXI.Container();
@@ -1215,6 +1236,247 @@ export class DestinationScene implements Scene {
     root.addChild(go);
 
     return root;
+  }
+
+  private _secretMistCard(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    onReady: () => void,
+  ): PIXI.Container {
+    const root = new PIXI.Container();
+    const save = KitchenManager.save;
+    const unlocked = secretMarketUnlocked(save);
+    const runsLeft = secretRunsLeftToday(save);
+    const nextGold = secretNextEntryGoldCost(save);
+    const visionReady = outingHasSecretVision(save);
+
+    this._drawSheetBg(root, x, y, width, height, unlocked && runsLeft > 0);
+
+    const thumbX = x + 26;
+    const thumbY = y + 18;
+    const thumbW = 190;
+    const thumbH = height - 36;
+    const thumbBadge = !unlocked
+      ? `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL}`
+      : visionReady
+        ? '迷雾全开'
+        : `迷宫 · ${SECRET_ENTRY_STAMINA}体`;
+    this._drawPostcardThumb(root, 'subpkg_images/dest_secret_mist.jpg', thumbX, thumbY, thumbW, thumbH, !unlocked, thumbBadge);
+
+    const textX = thumbX + thumbW + 20;
+    const rightEdge = x + width - 86;
+    const bodyRight = x + width - 26;
+    const availW = bodyRight - textX;
+
+    const seal = this._makeSeal('秘境', 44);
+    seal.position.set(rightEdge - 20, y + 35);
+    root.addChild(seal);
+
+    const name = makeText('title', '晨雾秘境 · 古集', unlocked ? INK : MUTED, { size: 30 });
+    name.position.set(textX, y + 17);
+    fitTextWidth(name, Math.max(150, (rightEdge - 48) - textX));
+    root.addChild(name);
+
+    const hintStr = unlocked
+      ? '纵深迷雾路线 · 不限步叠大瓜 & 掷骰巡街'
+      : `厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启 · 迷雾寻宝、双小游戏与御膳谱`;
+    const hint = makeText('body', hintStr, INK_SOFT, { size: 20 });
+    hint.position.set(textX, y + 58);
+    fitTextWidth(hint, availW);
+    root.addChild(hint);
+
+    const dTex = gameTexture(DEST_ART.divider);
+    if (isTextureReady(dTex)) {
+      const div = new PIXI.Sprite(dTex);
+      div.width = availW;
+      div.height = 8;
+      div.alpha = 0.35;
+      div.position.set(textX, y + 88);
+      div.eventMode = 'none';
+      root.addChild(div);
+    }
+
+    this._drawSpecialtyPreview(root, [...SECRET_ITEM_LIST], textX, y + 96, true);
+
+    const btnH = 56;
+    const btnY = y + height - btnH - 14;
+    const goW = 166;
+    const shopW = 108;
+    const goX = bodyRight - goW;
+    const shopX = goX - shopW - 8;
+
+    // 左侧今日剩余次数 + 古集通宝数
+    if (unlocked) {
+      const remainTxt = makeText(
+        'caption',
+        runsLeft > 0 ? `今日 ${runsLeft}/${SECRET_DAILY_LIMIT} 趟` : '今日已满',
+        runsLeft > 0 ? GREEN_INK : RED_INK,
+        { size: 19, fontWeight: '700' },
+      );
+      remainTxt.position.set(textX, btnY + 4);
+      root.addChild(remainTxt);
+
+      const coinTex = gameTexture('subpkg_images/special_secret_coin.png');
+      let cx = textX;
+      if (isTextureReady(coinTex)) {
+        const csp = new PIXI.Sprite(coinTex);
+        fitSpriteInBox(csp, 24, 24);
+        csp.anchor.set(0, 0.5);
+        csp.position.set(cx, btnY + 42);
+        root.addChild(csp);
+        cx += 26;
+      }
+      const cTxt = makeText('number', `${save.secretCoins ?? 0}`, 0x8F3519, { size: 20 });
+      cTxt.anchor.set(0, 0.5);
+      cTxt.position.set(cx, btnY + 42);
+      fitTextWidth(cTxt, Math.max(54, shopX - cx - 6));
+      root.addChild(cTxt);
+    } else {
+      const lockTxt = makeText('caption', `需厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL}`, RED_INK, { size: 20, fontWeight: '700' });
+      lockTxt.anchor.set(0, 0.5);
+      lockTxt.position.set(textX, btnY + btnH / 2);
+      root.addChild(lockTxt);
+    }
+
+    // 暗标铺入口按钮
+    const shopBtn = makeSlicedButton({
+      label: '暗标铺',
+      width: shopW,
+      height: btnH,
+      skin: unlocked ? 'wood' : 'cream',
+      textColor: unlocked ? 0xFFF6E0 : 0x8A7358,
+      fontSize: 21,
+      onReady,
+    });
+    if (!unlocked) shopBtn.alpha = 0.68;
+    shopBtn.position.set(shopX, btnY);
+    shopBtn.on('pointertap', (e) => {
+      e.stopPropagation();
+      if (this._scroller.moved) return;
+      if (!unlocked) {
+        AudioManager.play('ui_deny');
+        Platform.showToast(`厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启古集暗标铺`);
+        return;
+      }
+      this._secretShop.open({ onClose: () => this.relayout() });
+    });
+    root.addChild(shopBtn);
+
+    // 入秘境按钮
+    if (!unlocked) {
+      const lockedGo = makeSlicedButton({
+        label: `Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启`,
+        width: goW,
+        height: btnH,
+        skin: 'cream',
+        textColor: 0x8A7358,
+        fontSize: 22,
+        onReady,
+      });
+      lockedGo.alpha = 0.72;
+      lockedGo.position.set(goX, btnY);
+      lockedGo.on('pointertap', (e) => {
+        e.stopPropagation();
+        if (this._scroller.moved) return;
+        AudioManager.play('ui_deny');
+        Platform.showToast(`厨艺 Lv.${SECRET_MARKET_UNLOCK_LEVEL} 开启晨雾秘境`);
+      });
+      root.addChild(lockedGo);
+    } else if (runsLeft <= 0 || nextGold === null) {
+      const doneGo = makeSlicedButton({
+        label: '明日再来',
+        width: goW,
+        height: btnH,
+        skin: 'cream',
+        textColor: 0x8A7358,
+        fontSize: 22,
+        onReady,
+      });
+      doneGo.alpha = 0.68;
+      doneGo.eventMode = 'none';
+      doneGo.position.set(goX, btnY);
+      root.addChild(doneGo);
+    } else if (nextGold === 0) {
+      const goBtn = this._departBtn(
+        goX,
+        btnY,
+        goW,
+        btnH,
+        SECRET_ENTRY_STAMINA,
+        save.stamina < SECRET_ENTRY_STAMINA,
+        () => this._enterSecretMarket(false),
+        onReady,
+      );
+      root.addChild(goBtn);
+    } else if (canEnterSecretMarket(save).canAdFree) {
+      const adGo = makeAdButton({
+        label: '免费再探',
+        width: goW,
+        height: btnH,
+        skin: 'gold',
+        textColor: 0x3B1F08,
+        onReady,
+      });
+      adGo.position.set(goX, btnY);
+      adGo.on('pointertap', (e) => {
+        e.stopPropagation();
+        if (this._scroller.moved) return;
+        this._enterSecretMarket(true);
+      });
+      root.addChild(adGo);
+    } else {
+      const canPay = save.money >= nextGold && save.stamina >= SECRET_ENTRY_STAMINA;
+      const paidBtn = makeCoinButton({
+        prefix: '再探',
+        price: nextGold,
+        width: goW,
+        height: btnH,
+        skin: canPay ? 'gold' : 'cream',
+        textColor: canPay ? 0x3B1F08 : 0x8A7358,
+        fontSize: 21,
+        onReady,
+      });
+      paidBtn.position.set(goX, btnY);
+      paidBtn.on('pointertap', (e) => {
+        e.stopPropagation();
+        if (this._scroller.moved) return;
+        this._enterSecretMarket(false);
+      });
+      root.addChild(paidBtn);
+    }
+
+    return root;
+  }
+
+  private _enterSecretMarket(byAd = false): void {
+    if (TutorialGuard.block('specialMarket')) return;
+    const check = canEnterSecretMarket(KitchenManager.save, Date.now(), { byAd });
+    if (!check.ok) {
+      AudioManager.play('ui_deny');
+      if (KitchenManager.save.stamina < check.staminaCost && secretMarketUnlocked(KitchenManager.save) && check.runsLeft > 0) {
+        void KitchenManager.offerShareStamina();
+        return;
+      }
+      Platform.showToast(check.error ?? '暂时无法进入晨雾秘境');
+      return;
+    }
+    if (OutingCurtain.busy) return;
+    const launch = (useAd: boolean): void => {
+      const entered = KitchenManager.enterSecretMarket({ byAd: useAd });
+      if (!entered.ok || !entered.run) return;
+      SecretMarketScene.queue(entered.run);
+      OutingCurtain.play({
+        paths: secretMarketBootPaths(),
+        then: () => SceneManager.switchTo('secretMarket'),
+      });
+    };
+    if (byAd) {
+      Platform.showRewardedVideo('secret_entry', () => launch(true));
+      return;
+    }
+    launch(false);
   }
 
   private _departBtn(

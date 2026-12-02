@@ -1,6 +1,6 @@
 import { dexActiveBonuses } from './dex';
 import { MARKETS } from './destinations';
-import { GOD_PICK, ITEMS, PICKLE_ITEM_IDS, getItem, itemArea, marketFoodIds } from './items';
+import { GOD_PICK, ITEMS, PICKLE_ITEM_IDS, SECRET_ITEM_IDS, getItem, itemArea, marketFoodIds } from './items';
 import {
   applyNeighborReward,
   canUseDailyAd,
@@ -742,7 +742,7 @@ export function catFeedOptions(save: KitchenSave): CatFeedOption[] {
   const counts = new Map<string, number>();
   for (const it of save.fridge) {
     if (it.kind === 'dish' || it.quality === 'rotten') continue;
-    if (it.defId === GOD_PICK.id || PICKLE_ITEM_IDS.has(it.defId)) continue;
+    if (it.defId === GOD_PICK.id || PICKLE_ITEM_IDS.has(it.defId) || SECRET_ITEM_IDS.has(it.defId)) continue;
     const qty = Math.max(0, Math.floor(Number(it.qty ?? 1)));
     if (qty <= 0) continue;
     counts.set(it.defId, (counts.get(it.defId) ?? 0) + qty);
@@ -953,7 +953,7 @@ export function feedCatFromFridge(
   if (view.effectiveStatus === 'gift') {
     return { save, error: '先帮阿橘拆开脚边的小包袱吧' };
   }
-  if (!ITEMS.some((it) => it.id === defId) || defId === GOD_PICK.id || PICKLE_ITEM_IDS.has(defId)) {
+  if (!ITEMS.some((it) => it.id === defId) || defId === GOD_PICK.id || PICKLE_ITEM_IDS.has(defId) || SECRET_ITEM_IDS.has(defId)) {
     return { save, error: '阿橘闻了闻，这味留着自家做菜吧' };
   }
   const need = catFeedNeedQty(defId);

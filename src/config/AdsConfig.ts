@@ -23,6 +23,9 @@ const WX_STALL_FAVOR = WX_BASKET;          // TODO(新建替换): 赶集摊位�
 const WX_UNPACK_VIP = WX_BASKET;           // TODO(新建替换): 满柜结算街坊 1.5 倍高价包圆余菜
 const WX_GACHA_TOPUP = WX_GACHA_BOX;       // TODO(新建替换): 寻味抽签差 1 券补齐开匣（与每日免费一匣拆分）
 const WX_ORDER_REFRESH = WX_NEIGHBOR_ORDER; // TODO(新建替换): 街坊点单免冷却立即换单（与双倍交菜拆分）
+const WX_SECRET_ENTRY = WX_SPECIAL;        // TODO(新建替换): 晨雾秘境每日免费多探 1 趟 / 暗标铺免费换货
+const WX_SECRET_GAME = WX_BASKET;          // TODO(新建替换): 秘境小游戏救场复活 / 续骰 / 道具
+const WX_SECRET_BONUS = WX_SPECIAL;        // TODO(新建替换): 秘境提灯探雾 / 盲篓加拆 / 暗库加开
 
 /**
  * 微信端回家插屏广告位预留：
@@ -55,6 +58,9 @@ const DY_ORDER_REFRESH = DY_BASKET;   // TODO(新建替换): 街坊点单免冷�
 const DY_DAILY_EXTRA = DY_SPECIAL;    // TODO(新建替换): 今日菜单加开晚市再赠券
 const DY_PICKLE_BOOST = DY_STAMINA;   // TODO(新建替换): 老坛腌制坊催熟完成+产量加1
 const DY_CAT_TREAT = DY_SPECIAL;      // TODO(新建替换): 阿橘小窝喂鲜鱼罐头 / 巡街摇铃唤回
+const DY_SECRET_ENTRY = DY_SPECIAL;   // TODO(新建替换): 晨雾秘境每日免费多探 1 趟 / 暗标铺免费换货
+const DY_SECRET_GAME = DY_BASKET;     // TODO(新建替换): 秘境小游戏救场复活 / 续骰 / 道具
+const DY_SECRET_BONUS = DY_SPECIAL;   // TODO(新建替换): 秘境提灯探雾 / 盲篓加拆 / 暗库加开
 
 /** 抖音端回家插屏广告单元（从菜场/选集市页返回厨房时触发） */
 export const DOUYIN_INTERSTITIAL_AD_UNIT = '426pdmecklv18c4k1l';
@@ -78,6 +84,9 @@ export const REWARDED_AD_UNITS_BY_PLATFORM = {
     cat_treat: WX_CAT_TREAT,
     stall_favor: WX_STALL_FAVOR,
     unpack_vip: WX_UNPACK_VIP,
+    secret_entry: WX_SECRET_ENTRY,
+    secret_game: WX_SECRET_GAME,
+    secret_bonus: WX_SECRET_BONUS,
   },
   douyin: {
     basket: DY_BASKET,
@@ -94,6 +103,9 @@ export const REWARDED_AD_UNITS_BY_PLATFORM = {
     cat_treat: DY_CAT_TREAT,
     stall_favor: DY_STALL_FAVOR,
     unpack_vip: DY_UNPACK_VIP,
+    secret_entry: DY_SECRET_ENTRY,
+    secret_game: DY_SECRET_GAME,
+    secret_bonus: DY_SECRET_BONUS,
   },
 } as const;
 
