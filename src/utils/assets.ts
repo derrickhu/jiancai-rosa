@@ -333,11 +333,13 @@ const PROTECTED_CORE_PATHS: ReadonlySet<string> = new Set([
 ]);
 
 /** 高频微型公共底件与启动核心小图标白名单，永不误删。 */
-function isProtectedCoreAsset(path: string): boolean {
+export function isProtectedCoreAsset(path: string): boolean {
   if (path === 'boot/loading_bg.jpg') return false;
   if (path.startsWith('boot/')) return true;
   if (PROTECTED_CORE_PATHS.has(path)) return true;
   return path.startsWith('subpkg_kitchen/hud_')
+    || path.startsWith('subpkg_images/hud_')
+    || path.startsWith('subpkg_images/buff_')
     || path.startsWith('subpkg_kitchen/ui_btn_')
     || path.startsWith('subpkg_kitchen/ui_fridge_btn_')
     || path.startsWith('subpkg_kitchen/ui_kit_')

@@ -1,4 +1,16 @@
-import { FURN_IDS, catBedTier, catUnlocked, furnLevel, houseLevel, houseRoomCandidates, hudBuffPaths, pickleTier, type KitchenSave } from '@/sim';
+import {
+  FURN_IDS,
+  catBedTier,
+  catUnlocked,
+  furnLevel,
+  houseLevel,
+  houseRoomCandidates,
+  hudBuffPaths,
+  liveNeighborOrders,
+  neighborNpc,
+  pickleTier,
+  type KitchenSave,
+} from '@/sim';
 import { HUD_ICON, P0_ART, P2_ART, UI_BTN, UI_KIT } from '@/utils/ui';
 
 /** 厨房首屏立刻看见的图：房间、家具、顶栏、教程角色、通用手工 UI 底件。 */
@@ -44,14 +56,18 @@ export function kitchenBootPaths(save: KitchenSave): string[] {
   return [...new Set(paths)];
 }
 
-/** 没齐就不能关 loading：房间、当前家具、顶栏图标。 */
+/** 没齐就不能关 loading：房间、当前家具、顶栏与左侧常驻功能图标。 */
 export function kitchenCriticalPaths(save: KitchenSave): string[] {
   const house = houseLevel(save);
   const paths = [
     ...houseRoomCandidates(house),
     HUD_ICON.coin,
     HUD_ICON.stamina,
+    HUD_ICON.ticket,
     HUD_ICON.dex,
+    HUD_ICON.dailyMenu,
+    HUD_ICON.gacha,
+    HUD_ICON.homeEntry,
     HUD_ICON.gameClub,
     HUD_ICON.player,
   ];
@@ -117,6 +133,10 @@ export function kitchenResidentKeepPaths(save: KitchenSave): string[] {
   ];
   for (const id of FURN_IDS) {
     paths.push(`subpkg_kitchen/kitchen_${id}_${furnLevel(save, id)}.png`);
+  }
+  const activeOrders = liveNeighborOrders(save.neighborOrders ?? []);
+  if (activeOrders.length > 0) {
+    paths.push(neighborNpc(activeOrders[0].npcId).portrait);
   }
   return [...new Set(paths)];
 }
