@@ -15,23 +15,17 @@ import {
   sceneArtPaths,
 } from './scenePanel';
 
-const MAX_WAIT = 8;
-const CELL = 62;
-const SHRINK = 0.42;
-const STAGGER = 0.58;
-
-type Dot = { x: number; y: number; maxR: number; delay: number };
+const MAX_WAIT = 6;
+const REVEAL_DURATION = 0.28;
 
 /**
  * 出门/归家转场幕布：只在下一页贴图尚未就绪时遮挡过渡，已在缓存则零延迟直入；
- * 加载期间展示木牌匾 + 宣纸出行纸签与轻柔呼吸律动，就绪后圆点网格退散。
+ * 加载期间展示木牌匾 + 宣纸出行纸签与轻柔呼吸律动，就绪后零模板遮罩丝滑淡出，杜绝移动端掉帧与拖沓。
  */
 class OutingCurtainClass {
   readonly container = new PIXI.Container();
   private _sheet = new PIXI.Container();
   private _centerCard: PIXI.Container | null = null;
-  private _maskG = new PIXI.Graphics();
-  private _dots: Dot[] = [];
   private _busy = false;
   private _revealT = -1;
   private _copy = {
@@ -181,11 +175,8 @@ class OutingCurtainClass {
     rebuildSign();
     this._breatheCard(cardHost, cardHost.y);
 
-    this._dots = this._makeDots(w, h);
-    this._drawMask(0);
-    this._sheet.mask = this._maskG;
+    this._sheet.alpha = 1;
     this.container.addChild(this._sheet);
-    this.container.addChild(this._maskG);
   }
 
   private _breatheCard(card: PIXI.Container, baseY: number): void {
@@ -218,54 +209,26 @@ class OutingCurtainClass {
     }
   }
 
-  private _makeDots(w: number, h: number): Dot[] {
-    const cols = Math.ceil(w / CELL) + 1;
-    const rows = Math.ceil(h / CELL) + 1;
-    const maxR = CELL * 0.78;
-    const farthest = cols + rows - 2;
-    const dots: Dot[] = [];
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) {
-        dots.push({
-          x: col * CELL,
-          y: row * CELL,
-          maxR,
-          delay: farthest > 0 ? ((col + row) / farthest) * STAGGER : 0,
-        });
-      }
-    }
-    return dots;
-  }
-
-  private _drawMask(elapsed: number): void {
-    const g = this._maskG;
-    g.clear();
-    g.beginFill(0xffffff);
-    for (const dot of this._dots) {
-      const local = Math.max(0, Math.min(1, (elapsed - dot.delay) / SHRINK));
-      const k = local * local;
-      const r = dot.maxR * (1 - k);
-      if (r > 0.4) g.drawCircle(dot.x, dot.y, r);
-    }
-    g.endFill();
-  }
-
   private _tick(dt: number): void {
     if (this._revealT < 0 || !this.container.visible) return;
-    this._revealT += dt;
-    this._drawMask(this._revealT);
-    if (this._revealT >= STAGGER + SHRINK) this._clear();
+    this._revealT += Math.min(0.05, Math.max(0.001, dt));
+    const p = Math.min(1, this._revealT / REVEAL_DURATION);
+    const eased = 1 - (1 - p) * (1 - p);
+    this.container.alpha = 1 - eased;
+    if (this._centerCard && !this._centerCard.destroyed) {
+      this._centerCard.scale.set(1 + eased * 0.04);
+    }
+    if (p >= 1) this._clear();
   }
 
   private _clear(): void {
     Game.ticker.remove(this._boundTick);
     this._stopCardAnim();
     this._revealT = -1;
-    this._sheet.mask = null;
+    this.container.alpha = 1;
     this.container.removeAllListeners();
     this.container.removeChildren();
     destroyDisplayChildren(this._sheet);
-    this._maskG.clear();
     this.container.visible = false;
     this.container.eventMode = 'none';
     this._busy = false;

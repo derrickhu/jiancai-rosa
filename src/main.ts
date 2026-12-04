@@ -29,9 +29,10 @@ import {
   isTextureReady,
   preloadTextures,
   retryTexture,
+  setPersistentKeepPathsProvider,
   trimSceneTextures,
 } from '@/utils/assets';
-import { kitchenBootPaths, kitchenCriticalPaths } from '@/utils/bootAssets';
+import { kitchenBootPaths, kitchenCriticalPaths, kitchenResidentKeepPaths } from '@/utils/bootAssets';
 import { marketBootPaths } from '@/utils/outingAssets';
 import { ensureBootSubpackages } from '@/utils/bootSubpackages';
 import { DouyinWelfareManager } from '@/managers/DouyinWelfareManager';
@@ -117,6 +118,7 @@ async function main(): Promise<void> {
   }
 
   SaveManager.load();
+  setPersistentKeepPathsProvider(() => kitchenResidentKeepPaths(SaveManager.data));
   const bootRecovery = RunManager.prepareBootRecovery();
   initialSaveLoaded = true;
 

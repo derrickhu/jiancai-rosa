@@ -73,36 +73,22 @@ export function destinationBootPaths(): string[] {
   ];
 }
 
-/** 进入「晨雾秘境」过场时统一预载全套迷宫、两款小游戏与珍稀食材素材，确保局内零卡顿。 */
+/** 进入「晨雾秘境」过场最小阻塞集合：仅首屏迷宫底图、节点卡、雾气与常用图标（大西瓜/掷骰背景改在局内静默预热，大幅缩短进场等待与峰值显存）。 */
 export function secretMarketBootPaths(): string[] {
   return [...new Set([
     'subpkg_images/special_secret_maze_bg.jpg',
-    'subpkg_images/special_secret_merge_bg.jpg',
-    'subpkg_images/special_secret_dice_bg.jpg',
     'subpkg_images/special_secret_coin.png',
     'subpkg_images/special_secret_lantern.png',
     'subpkg_images/special_secret_scroll.png',
-    'subpkg_images/special_secret_jade_melon.png',
-    'subpkg_images/special_secret_pawn.png',
-    'subpkg_images/special_secret_avatar_pawn.png',
     'subpkg_images/special_secret_chest.png',
     'subpkg_images/special_secret_fog.png',
-    'subpkg_images/special_secret_dice_1.png',
-    'subpkg_images/special_secret_dice_2.png',
-    'subpkg_images/special_secret_dice_3.png',
-    'subpkg_images/special_secret_dice_4.png',
-    'subpkg_images/special_secret_dice_5.png',
-    'subpkg_images/special_secret_dice_6.png',
     ...Object.values(SECRET_NODE_META).map((m) => m.cardPath),
-    ...MERGE_FRUIT_TIERS.map((t) => t.assetPath),
-    ...SECRET_ITEM_LIST.map((id) => `subpkg_images/${id}.png`),
     CARD_FRAME,
     'subpkg_images/scene_pk_plaque.png',
     'subpkg_images/scene_pk_recipe_sheet.png',
     'subpkg_images/scene_pk_seal.png',
     'subpkg_images/scene_pk_cellar_wall.png',
     'subpkg_images/scene_gacha_wall.png',
-    'subpkg_images/mushroom.png',
     MARKET_PROP_ART.mysterySack,
     P0_ART.adClapper,
     HUD_ICON.coin,
@@ -115,6 +101,25 @@ export function secretMarketBootPaths(): string[] {
     UI_BTN.wood,
     UI_BTN.olive,
     UI_BTN.gold,
+  ])];
+}
+
+/** 进晨雾秘境后在后台静默落盘预热（不占显存、不阻塞进场）的两款小游戏与珍稀食材素材。 */
+export function secretMarketSecondaryDiskPaths(): string[] {
+  return [...new Set([
+    'subpkg_images/special_secret_merge_bg.jpg',
+    'subpkg_images/special_secret_dice_bg.jpg',
+    'subpkg_images/special_secret_jade_melon.png',
+    'subpkg_images/special_secret_avatar_pawn.png',
+    'subpkg_images/special_secret_dice_1.png',
+    'subpkg_images/special_secret_dice_2.png',
+    'subpkg_images/special_secret_dice_3.png',
+    'subpkg_images/special_secret_dice_4.png',
+    'subpkg_images/special_secret_dice_5.png',
+    'subpkg_images/special_secret_dice_6.png',
+    ...MERGE_FRUIT_TIERS.map((t) => t.assetPath),
+    ...SECRET_ITEM_LIST.map((id) => `subpkg_images/${id}.png`),
+    'subpkg_images/mushroom.png',
   ])];
 }
 

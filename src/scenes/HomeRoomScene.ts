@@ -10,6 +10,7 @@
 import * as PIXI from 'pixi.js';
 import { EV } from '@/config/events';
 import { AudioManager } from '@/core/AudioManager';
+import { CdnAssetService } from '@/core/CdnAssetService';
 import { EventBus } from '@/core/EventBus';
 import { Game } from '@/core/Game';
 import { Platform } from '@/core/PlatformService';
@@ -17,6 +18,7 @@ import { SceneManager, type Scene } from '@/core/SceneManager';
 import { Ease, TweenManager } from '@/core/TweenManager';
 import { KitchenManager } from '@/managers/KitchenManager';
 import {
+  DEFAULT_HOME_HOUSE_ID,
   HOME_COIN_ICON_PATH,
   HOME_PLACEMENT_SCALE_MAX,
   HOME_PLACEMENT_SCALE_MIN,
@@ -24,6 +26,7 @@ import {
   getHomeHouse,
   getHomeSave,
   homeRoomPlacements,
+  type HomeHouseDef,
   type HomePlacement,
 } from '@/sim';
 import { HomeDayNightSystem } from '@/systems/HomeDayNightSystem';
@@ -47,9 +50,11 @@ import {
 } from '@/utils/canvasInteraction';
 import { destroyDisplayChildren } from '@/utils/destroy';
 import {
+  clearHomeSliceCache,
   homeFurnBaseScale,
   homeFurnPlacementTexture,
   homeSceneBootPaths,
+  homeSceneSecondaryDiskPaths,
 } from '@/utils/homeAssets';
 import {
   HUD_ICON,
@@ -90,14 +95,41 @@ export class HomeRoomScene implements Scene {
   private _panStartDesign: DesignPoint = { x: 0, y: 0 };
   private _panStartOffset = { x: 0, y: 0 };
   private _detachPan: (() => void) | null = null;
+  private _cachedHouse: HomeHouseDef = getHomeHouse(DEFAULT_HOME_HOUSE_ID);
+  private _cachedPlacements: HomePlacement[] = [];
+  private _prefetchEpoch = 0;
+
+  private _refreshCachedState(): void {
+    const save = KitchenManager.save;
+    const home = save.home ?? getHomeSave(save);
+    this._cachedHouse = getHomeHouse(home.activeHouseId);
+    this._cachedPlacements = homeRoomPlacements(save, home.activeHouseId);
+  }
+
+  private _startSecondaryDiskPrefetch(): void {
+    const epoch = ++this._prefetchEpoch;
+    const paths = homeSceneSecondaryDiskPaths(KitchenManager.save);
+    if (!paths.length) return;
+    void (async () => {
+      for (let i = 0; i < paths.length; i++) {
+        if (epoch !== this._prefetchEpoch || !this.container.parent) return;
+        try {
+          await CdnAssetService.download(paths[i]);
+        } catch { /* ignore */ }
+        if (i + 1 < paths.length) {
+          await new Promise<void>((r) => globalThis.setTimeout(r, 90));
+        }
+      }
+    })();
+  }
 
   constructor() {
     this.container.eventMode = 'static';
     this.container.addChild(this._bgLayer, this._roomContainer, this._lightLayer, this._hudLayer);
 
     this._drag = new HomeDragSystem({
-      getHouseId: () => getHomeSave(KitchenManager.save).activeHouseId,
-      getPlacements: () => homeRoomPlacements(KitchenManager.save),
+      getHouseId: () => this._cachedHouse.id,
+      getPlacements: () => this._cachedPlacements,
       onCommitMove: (instanceId, x, y) => {
         KitchenManager.homeUpdatePlacement(instanceId, { x, y }, true);
         this._dayNight.markDirty();
@@ -177,8 +209,9 @@ export class HomeRoomScene implements Scene {
   onEnter(): void {
     KitchenManager.ensureHome();
     KitchenManager.homeMarkVisited();
-    const home = getHomeSave(KitchenManager.save);
-    const house = getHomeHouse(home.activeHouseId);
+    this._refreshCachedState();
+    const home = KitchenManager.save.home ?? getHomeSave(KitchenManager.save);
+    const house = this._cachedHouse;
 
     this._editMode = false;
     this._viewScale = house.browseViewScale;
@@ -193,10 +226,12 @@ export class HomeRoomScene implements Scene {
     this._bindBackgroundPan();
     Game.ticker.remove(this._tick);
     Game.ticker.add(this._tick);
+    this._startSecondaryDiskPrefetch();
     this.relayout();
   }
 
   onExit(): void {
+    this._prefetchEpoch += 1;
     EventBus.off(EV.kitchenChanged, this._onKitchenChanged);
     Game.ticker.remove(this._tick);
     this._detachPan?.();
@@ -213,9 +248,11 @@ export class HomeRoomScene implements Scene {
     this._shopPanel.close(true);
     this._housePanel.close(true);
     this._dayNight.destroy();
+    clearHomeSliceCache();
 
     this._spriteMap.clear();
     this._shellSprite = null;
+    this._cachedPlacements = [];
     destroyDisplayChildren(this._bgLayer);
     destroyDisplayChildren(this._roomContainer);
     destroyDisplayChildren(this._lightLayer);
@@ -225,7 +262,8 @@ export class HomeRoomScene implements Scene {
   private _onKitchenChanged = (): void => {
     if (!this.container.parent) return;
     if (this._drag.isDragging) return;
-    const savedMode = getHomeSave(KitchenManager.save).timeMode;
+    this._refreshCachedState();
+    const savedMode = (KitchenManager.save.home ?? getHomeSave(KitchenManager.save)).timeMode;
     if (savedMode !== this._dayNight.mode) {
       this._dayNight.setMode(savedMode, false);
     }
@@ -360,8 +398,8 @@ export class HomeRoomScene implements Scene {
     this._dayNight.bindRoom(
       this._roomContainer,
       this._spriteMap,
-      () => getHomeHouse(getHomeSave(KitchenManager.save).activeHouseId),
-      () => homeRoomPlacements(KitchenManager.save),
+      () => this._cachedHouse,
+      () => this._cachedPlacements,
     );
 
     this._applyCameraTransform();
@@ -369,10 +407,9 @@ export class HomeRoomScene implements Scene {
   }
 
   private _syncRoomFurniture(): void {
-    const save = KitchenManager.save;
-    const home = getHomeSave(save);
-    const house = getHomeHouse(home.activeHouseId);
-    const placements = homeRoomPlacements(save);
+    this._refreshCachedState();
+    const house = this._cachedHouse;
+    const placements = this._cachedPlacements;
     const aliveIds = new Set<string>();
 
     for (const p of placements) {
@@ -933,10 +970,6 @@ export class HomeRoomScene implements Scene {
   private _tick = (): void => {
     if (!this.container.parent) return;
     const dt = Math.min(0.05, Math.max(0.001, Game.ticker.deltaMS / 1000));
-    const save = KitchenManager.save;
-    const home = getHomeSave(save);
-    const house = getHomeHouse(home.activeHouseId);
-    const placements: HomePlacement[] = homeRoomPlacements(save);
-    this._dayNight.tick(dt, this._roomContainer, house, this._shellSprite, placements, this._spriteMap);
+    this._dayNight.tick(dt, this._roomContainer, this._cachedHouse, this._shellSprite, this._cachedPlacements, this._spriteMap);
   };
 }

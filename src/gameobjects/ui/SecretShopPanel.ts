@@ -131,12 +131,15 @@ export class SecretShopPanel {
       HUD_ICON.coin,
       HUD_ICON.ticket,
     ];
-    for (const offer of save.secretShop?.offers ?? []) {
-      if (offer.defId) watchList.push(resolveItemAssetPath(offer.defId));
-    }
-    for (const c of SECRET_COIN_CATALOG) {
-      if (c.recipeId) watchList.push(resolveDishAssetPath(c.recipeId));
-      if (c.defId) watchList.push(resolveItemAssetPath(c.defId));
+    if (this._tab === 'gold') {
+      for (const offer of save.secretShop?.offers ?? []) {
+        if (offer.defId) watchList.push(resolveItemAssetPath(offer.defId));
+      }
+    } else {
+      for (const c of SECRET_COIN_CATALOG) {
+        if (c.recipeId) watchList.push(resolveDishAssetPath(c.recipeId));
+        if (c.defId) watchList.push(resolveItemAssetPath(c.defId));
+      }
     }
     watchTextures(watchList, onReady);
 

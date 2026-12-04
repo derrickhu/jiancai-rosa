@@ -308,15 +308,15 @@ export function stepMergeFruit(state: MergeFruitState, rawDt: number): MergePopE
       }
     }
 
-    const removed = new Set<number>();
-    const spawned: MergeBall[] = [];
+    let removed: Set<number> | null = null;
+    let spawned: MergeBall[] | null = null;
 
     for (let i = 0; i < state.balls.length; i++) {
       const a = state.balls[i];
-      if (removed.has(a.id)) continue;
+      if (removed?.has(a.id)) continue;
       for (let j = i + 1; j < state.balls.length; j++) {
         const b = state.balls[j];
-        if (removed.has(b.id)) continue;
+        if (removed?.has(b.id)) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const minDist = a.radius + b.radius;
@@ -324,6 +324,7 @@ export function stepMergeFruit(state: MergeFruitState, rawDt: number): MergePopE
         if (distSq >= minDist * minDist) continue;
 
         if (a.tier === b.tier) {
+          if (!removed) removed = new Set<number>();
           removed.add(a.id);
           removed.add(b.id);
           const mx = (a.x + b.x) * 0.5;
@@ -345,6 +346,7 @@ export function stepMergeFruit(state: MergeFruitState, rawDt: number): MergePopE
             state.maxTierReached = Math.max(state.maxTierReached, nextDef.tier);
             const clampedX = Math.max(nextDef.radius, Math.min(MERGE_BOX_W - nextDef.radius, mx));
             const clampedY = Math.min(MERGE_BOX_H - nextDef.radius, my);
+            if (!spawned) spawned = [];
             spawned.push({
               id: state.nextId++,
               tier: nextDef.tier,
@@ -388,8 +390,11 @@ export function stepMergeFruit(state: MergeFruitState, rawDt: number): MergePopE
       }
     }
 
-    if (removed.size > 0 || spawned.length > 0) {
-      state.balls = state.balls.filter((b) => !removed.has(b.id));
+    if (removed && removed.size > 0) {
+      const rem = removed;
+      state.balls = state.balls.filter((b) => !rem.has(b.id));
+    }
+    if (spawned && spawned.length > 0) {
       state.balls.push(...spawned);
     }
   }

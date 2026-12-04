@@ -21,6 +21,10 @@ class CdnAssetServiceClass {
   private _manifest: CdnManifest | null = null;
   private _manifestReady = false;
   private _downloadQueue = new Map<string, Promise<boolean>>();
+  /** 全局 downloadFile 并发槽（微信/抖音硬上限 10，控制在 6 彻底杜绝 exceed max download connection count 失败重试）。 */
+  private _activeDownloads = 0;
+  private _downloadWaiters: Array<() => void> = [];
+  private static readonly MAX_CONCURRENT_DOWNLOADS = 6;
   private _localExistsCache = new Map<string, boolean>();
   /** 已通过尺寸与 hash 完整校验的缓存路径（logicalPath -> cachePath），命中后 0ms 零 fs 跨桥开销。 */
   private _validatedCache = new Map<string, string>();
@@ -203,7 +207,7 @@ class CdnAssetServiceClass {
 
     let done = 0;
     let cursor = 0;
-    const limit = 4;
+    const limit = CdnAssetServiceClass.MAX_CONCURRENT_DOWNLOADS;
     const workers = Array.from({ length: Math.min(limit, cdnPaths.length) }, async () => {
       while (cursor < cdnPaths.length) {
         const p = cdnPaths[cursor];
@@ -394,13 +398,36 @@ class CdnAssetServiceClass {
       });
   }
 
-  private _downloadUrl(url: string): Promise<{ tempFilePath?: string }> {
-    return Platform.downloadFile({ url })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[CDN] downloadFile fail: ${url}, ${msg}`);
-        throw err instanceof Error ? err : new Error(msg);
+  private _acquireDownloadSlot(): Promise<void> {
+    if (this._activeDownloads < CdnAssetServiceClass.MAX_CONCURRENT_DOWNLOADS) {
+      this._activeDownloads += 1;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this._downloadWaiters.push(() => {
+        this._activeDownloads += 1;
+        resolve();
       });
+    });
+  }
+
+  private _releaseDownloadSlot(): void {
+    this._activeDownloads = Math.max(0, this._activeDownloads - 1);
+    const next = this._downloadWaiters.shift();
+    if (next) next();
+  }
+
+  private async _downloadUrl(url: string): Promise<{ tempFilePath?: string }> {
+    await this._acquireDownloadSlot();
+    try {
+      return await Platform.downloadFile({ url });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[CDN] downloadFile fail: ${url}, ${msg}`);
+      throw err instanceof Error ? err : new Error(msg);
+    } finally {
+      this._releaseDownloadSlot();
+    }
   }
 
   private _loadCachedManifest(): void {

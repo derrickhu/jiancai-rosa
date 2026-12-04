@@ -97,6 +97,7 @@ export class MergeFruitOverlay {
   private _lootFxLayer = new PIXI.Container();
 
   private _ballNodes = new Map<number, { wrap: PIXI.Container; sp: PIXI.Sprite }>();
+  private _aliveIds = new Set<number>();
   private _fxs: FloatingFx[] = [];
   private _hudDirty = false;
   private _lastTierDrawn = -1;
@@ -366,7 +367,13 @@ export class MergeFruitOverlay {
     this.root.addChild(boxWrap);
 
     this._dangerLine = new PIXI.Graphics();
-    this._drawDangerLineGraphic(0.45, 0xC65A32);
+    this._dangerLine.lineStyle(2.5, 0xFFFFFF, 1);
+    for (let dx = 10; dx < MERGE_BOX_W - 10; dx += 16) {
+      this._dangerLine.moveTo(dx, MERGE_DANGER_Y);
+      this._dangerLine.lineTo(Math.min(MERGE_BOX_W - 10, dx + 9), MERGE_DANGER_Y);
+    }
+    this._dangerLine.tint = 0xC65A32;
+    this._dangerLine.alpha = 0.38;
     boxWrap.addChild(this._dangerLine);
 
     this._dangerWarnTxt = makeText('caption', '快满啦！小心溢出', 0xD82C1C, {
@@ -430,15 +437,6 @@ export class MergeFruitOverlay {
     hit.on('pointerup', commitDrop);
     hit.on('pointerupoutside', commitDrop);
     boxWrap.addChild(hit);
-  }
-
-  private _drawDangerLineGraphic(alpha: number, color: number): void {
-    this._dangerLine.clear();
-    this._dangerLine.lineStyle(2.5, color, alpha);
-    for (let x = 10; x < MERGE_BOX_W - 10; x += 16) {
-      this._dangerLine.moveTo(x, MERGE_DANGER_Y);
-      this._dangerLine.lineTo(Math.min(MERGE_BOX_W - 10, x + 9), MERGE_DANGER_Y);
-    }
   }
 
   private _rebuildBoosters(w: number, h: number, onReady: () => void): void {
@@ -558,7 +556,8 @@ export class MergeFruitOverlay {
   }
 
   private _syncBallsVisual(): void {
-    const aliveIds = new Set<number>();
+    const aliveIds = this._aliveIds;
+    aliveIds.clear();
     for (const b of this._state.balls) {
       aliveIds.add(b.id);
       let entry = this._ballNodes.get(b.id);
@@ -582,7 +581,7 @@ export class MergeFruitOverlay {
       entry.wrap.scale.set(popScale);
     }
 
-    for (const [id, entry] of [...this._ballNodes.entries()]) {
+    for (const [id, entry] of this._ballNodes) {
       if (!aliveIds.has(id)) {
         if (entry.wrap.parent) entry.wrap.parent.removeChild(entry.wrap);
         entry.wrap.destroy({ children: true });
@@ -641,11 +640,13 @@ export class MergeFruitOverlay {
 
     if (this._state.dangerTimer > 0.08) {
       const pulse = 0.55 + 0.45 * Math.abs(Math.sin(this._state.dangerTimer * 9));
-      this._drawDangerLineGraphic(pulse, 0xD82C1C);
+      this._dangerLine.tint = 0xD82C1C;
+      this._dangerLine.alpha = pulse;
       if (this._dangerWarnTxt) this._dangerWarnTxt.visible = true;
     } else {
-      this._drawDangerLineGraphic(0.38, 0xC65A32);
-      if (this._dangerWarnTxt) this._dangerWarnTxt.visible = false;
+      if (this._dangerLine.tint !== 0xC65A32) this._dangerLine.tint = 0xC65A32;
+      if (this._dangerLine.alpha !== 0.38) this._dangerLine.alpha = 0.38;
+      if (this._dangerWarnTxt && this._dangerWarnTxt.visible) this._dangerWarnTxt.visible = false;
     }
 
     for (let i = this._fxs.length - 1; i >= 0; i--) {

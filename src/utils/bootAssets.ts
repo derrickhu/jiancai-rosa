@@ -1,5 +1,5 @@
-import { FURN_IDS, catBedTier, furnLevel, houseLevel, houseRoomCandidates, hudBuffPaths, pickleTier, type KitchenSave } from '@/sim';
-import { HUD_ICON, P2_ART, UI_BTN, UI_KIT } from '@/utils/ui';
+import { FURN_IDS, catBedTier, catUnlocked, furnLevel, houseLevel, houseRoomCandidates, hudBuffPaths, pickleTier, type KitchenSave } from '@/sim';
+import { HUD_ICON, P0_ART, P2_ART, UI_BTN, UI_KIT } from '@/utils/ui';
 
 /** 厨房首屏立刻看见的图：房间、家具、顶栏、教程角色、通用手工 UI 底件。 */
 export function kitchenBootPaths(save: KitchenSave): string[] {
@@ -54,6 +54,66 @@ export function kitchenCriticalPaths(save: KitchenSave): string[] {
     HUD_ICON.dex,
     HUD_ICON.gameClub,
     HUD_ICON.player,
+  ];
+  for (const id of FURN_IDS) {
+    paths.push(`subpkg_kitchen/kitchen_${id}_${furnLevel(save, id)}.png`);
+  }
+  return [...new Set(paths)];
+}
+
+/**
+ * 厨房高频常驻弹窗（冰箱 / 灶台 / 老坛腌菜 / 阿橘小窝）固定底壳与装饰贴图。
+ * 四个页面结构恒定、打开极频繁，合计仅约 12.7MB（未解锁阿橘前约 9.1MB）：
+ * 在厨房闲时静默预热一次后常驻显存，出门逛菜场/去家园回房也不卸载，打开零兜底图闪烁。
+ */
+export function kitchenPermanentPanelPaths(save: KitchenSave): string[] {
+  const paths = [
+    // 冰箱柜体、分页签、托盘
+    'subpkg_kitchen/ui_fridge_panel.png',
+    'subpkg_images/scene_dex_tab.png',
+    'subpkg_images/scene_fridge_tray.png',
+    // 灶台与老坛共用木墙、宣纸卷底与图标
+    'subpkg_images/scene_pk_cellar_wall.png',
+    'subpkg_images/scene_pk_recipe_sheet.png',
+    'subpkg_images/scene_dex_spot.png',
+    P0_ART.chefFire,
+    P0_ART.adClapper,
+    ...P0_ART.spoons,
+  ];
+  if (catUnlocked(save)) {
+    paths.push(
+      'subpkg_images/scene_cat_nook_wall.png',
+      'subpkg_images/scene_cat_mat.png',
+      'subpkg_images/scene_cat_bowl.png',
+      'subpkg_images/scene_cat_bubble.png',
+      'subpkg_images/scene_cat_heart_tag.png',
+      'subpkg_images/scene_cat_paw.png',
+      P2_ART.catCan,
+    );
+  }
+  return [...new Set(paths)];
+}
+
+/**
+ * 常规场景切换常驻保活的当前厨房核心视觉集合：
+ * - 当前房屋底图 + 当前 4 件家具 + 当前档位老坛/猫窝（~7.5MB）
+ * - 冰箱 / 灶台 / 老坛 / 小橘猫 4 个常驻页面固定底壳（~9.1–12.7MB）
+ * 出门逛菜场或去家园时保留在显存中，回房间及打开常驻页面 0ms 秒出、零兜底图闪烁；
+ * 旧等级房屋/家具会自动淘汰，且收到系统 onMemoryWarning 时仍允许强回收。
+ */
+export function kitchenResidentKeepPaths(save: KitchenSave): string[] {
+  const house = houseLevel(save);
+  const pArt = P2_ART.pickleTiers[pickleTier(save)];
+  const cArt = P2_ART.catTiers[catBedTier(save)];
+  const paths = [
+    ...houseRoomCandidates(house),
+    'subpkg_kitchen/ui_kitchen_slip.png',
+    pArt.idle,
+    pArt.ready,
+    cArt.idle,
+    cArt.away,
+    cArt.gift,
+    ...kitchenPermanentPanelPaths(save),
   ];
   for (const id of FURN_IDS) {
     paths.push(`subpkg_kitchen/kitchen_${id}_${furnLevel(save, id)}.png`);

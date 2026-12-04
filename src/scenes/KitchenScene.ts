@@ -115,18 +115,20 @@ import {
   fitSpriteInBox,
   fitWidthBottom,
   gameTexture,
+  getPersistentKeepPaths,
   isTextureFailed,
   isTextureReady,
+  isTextureSettled,
   mapNorm,
   retryTexture,
   trimTexturesToBudget,
   whenTextureReady,
 } from '@/utils/assets';
-import { kitchenBootPaths } from '@/utils/bootAssets';
+import { kitchenBootPaths, kitchenPermanentPanelPaths } from '@/utils/bootAssets';
 import { setKitchenFridgeHudPos, setKitchenGachaHudPos } from '@/utils/coinCollect';
 import { OutingCurtain } from '@/gameobjects/ui/OutingCurtain';
 import { destinationBootPaths } from '@/utils/outingAssets';
-import { homeSceneBootPaths } from '@/utils/homeAssets';
+import { homeIdlePrefetchPaths, homeSceneBootPaths } from '@/utils/homeAssets';
 import { RunManager } from '@/managers/RunManager';
 import { TutorialManager, TutorialStep } from '@/managers/TutorialManager';
 import { TutorialOverlay, stageRectOf, worldRectToStage, type SpotlightRect, type TutorialTarget } from '@/gameobjects/ui/TutorialOverlay';
@@ -198,9 +200,11 @@ export class KitchenScene implements Scene {
   private _picklePropNode: PIXI.Container | null = null;
   private _catPropNode: PIXI.Container | null = null;
   private static _idleDiskPrefetched = false;
+  private static _homeDiskPrefetched = false;
   private _offerTimer = 0;
   private _overlayTrimTimer: ReturnType<typeof setTimeout> | null = null;
   private _idlePrefetchTimer: ReturnType<typeof setTimeout> | null = null;
+  private _panelWarmEpoch = 0;
   private _inKitchen = false;
   private _dirtyUnderOverlay = false;
   private _onChange = () => {
@@ -276,6 +280,7 @@ export class KitchenScene implements Scene {
     if (!this._inKitchen || !this.container.parent || !this._dirtyUnderOverlay) return;
     if (!this._overlayBlocking()) {
       this._scheduleRelayout();
+      this._scheduleIdleDiskPrefetch();
     }
   };
 
@@ -294,23 +299,60 @@ export class KitchenScene implements Scene {
   }
 
   private _scheduleIdleDiskPrefetch(): void {
-    if (KitchenScene._idleDiskPrefetched || this._idlePrefetchTimer) return;
+    const needCore = !KitchenScene._idleDiskPrefetched;
+    const needHome = !KitchenScene._homeDiskPrefetched && homeUnlocked(KitchenManager.save);
+    const missingPanelTex = kitchenPermanentPanelPaths(KitchenManager.save).filter((p) => !isTextureSettled(p));
+    if ((!needCore && !needHome && missingPanelTex.length === 0) || this._idlePrefetchTimer) return;
     this._idlePrefetchTimer = setTimeout(() => {
       this._idlePrefetchTimer = null;
-      if (KitchenScene._idleDiskPrefetched || !this._inKitchen || !this.container.parent) return;
-      KitchenScene._idleDiskPrefetched = true;
-      void KitchenScene._runIdleDiskPrefetch();
-    }, 1500);
+      if (!this._inKitchen || !this.container.parent) return;
+
+      // 1. 静默将冰箱/灶台/老坛/小橘猫 4 个常驻页面固定底壳预热进显存（已就绪则 0 开销跳过，分帧上传不卡顿）
+      const panelWarmList = kitchenPermanentPanelPaths(KitchenManager.save).filter((p) => !isTextureSettled(p));
+      if (panelWarmList.length > 0) {
+        this._warmPermanentPanelTextures(panelWarmList);
+      }
+
+      // 2. 静默落盘预热常用页面与家园核心底图（不占显存）
+      const batch: string[] = [];
+      if (!KitchenScene._idleDiskPrefetched) {
+        KitchenScene._idleDiskPrefetched = true;
+        batch.push(...IDLE_DISK_PREFETCH_PATHS);
+      }
+      if (!KitchenScene._homeDiskPrefetched && homeUnlocked(KitchenManager.save)) {
+        KitchenScene._homeDiskPrefetched = true;
+        batch.push(...homeIdlePrefetchPaths(KitchenManager.save));
+      }
+      if (batch.length > 0) {
+        void KitchenScene._runIdleDiskPrefetch([...new Set(batch)]);
+      }
+    }, 900);
   }
 
-  private static async _runIdleDiskPrefetch(): Promise<void> {
-    for (let i = 0; i < IDLE_DISK_PREFETCH_PATHS.length; i++) {
-      const p = IDLE_DISK_PREFETCH_PATHS[i];
+  private _warmPermanentPanelTextures(paths: readonly string[]): void {
+    const epoch = ++this._panelWarmEpoch;
+    void (async () => {
+      for (let i = 0; i < paths.length; i++) {
+        if (epoch !== this._panelWarmEpoch || !this._inKitchen || !this.container.parent) return;
+        const p = paths[i];
+        if (!isTextureSettled(p)) {
+          gameTexture(p);
+        }
+        if (i + 1 < paths.length) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 110));
+        }
+      }
+    })();
+  }
+
+  private static async _runIdleDiskPrefetch(paths: readonly string[]): Promise<void> {
+    for (let i = 0; i < paths.length; i++) {
+      const p = paths[i];
       try {
         await CdnAssetService.download(p);
       } catch (_) {}
-      if (i + 1 < IDLE_DISK_PREFETCH_PATHS.length) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 160));
+      if (i + 1 < paths.length) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 140));
       }
     }
   }
@@ -320,7 +362,7 @@ export class KitchenScene implements Scene {
     this._overlayTrimTimer = setTimeout(() => {
       this._overlayTrimTimer = null;
       if (!this._inKitchen || !this.container.parent || this._overlayBlocking()) return;
-      const evicted = trimTexturesToBudget(48, false);
+      const evicted = trimTexturesToBudget(52, false, getPersistentKeepPaths());
       if (evicted > 0) {
         Platform.triggerGC();
       }
@@ -528,6 +570,7 @@ export class KitchenScene implements Scene {
 
   onExit(): void {
     this._inKitchen = false;
+    this._panelWarmEpoch += 1;
     this._clearOverlayTrimTimer();
     this._clearIdlePrefetchTimer();
     EventBus.off(EV.kitchenChanged, this._onChange);
@@ -545,6 +588,7 @@ export class KitchenScene implements Scene {
     this._endDrag();
     this._paintQueued = false;
     this._dirtyUnderOverlay = false;
+    this._watched.clear();
     TweenManager.cancelTarget(this._panTween);
     this._clearOfferTimer();
     this._stopP2Watch();
@@ -640,7 +684,7 @@ export class KitchenScene implements Scene {
       applyFit(scene, fit);
       scene.eventMode = 'none';
       this._world.addChild(scene);
-    } else {
+    } else if (isTextureFailed(roomPath)) {
       this._paintStandIn(fit);
     }
 

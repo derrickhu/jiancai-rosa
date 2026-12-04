@@ -107,8 +107,15 @@ export function homeUnlocked(save: Pick<KitchenSave, 'level'>): boolean {
   return cookLevel(save as KitchenSave) >= HOME_UNLOCK_LEVEL;
 }
 
+const _validatedHomeRefs = new WeakSet<HomeSave>();
+
+function markHomeValidated(home: HomeSave): HomeSave {
+  _validatedHomeRefs.add(home);
+  return home;
+}
+
 export function defaultHomeSave(): HomeSave {
-  return {
+  return markHomeValidated({
     visited: false,
     coins: 0,
     unlockedHouses: [DEFAULT_HOME_HOUSE_ID],
@@ -121,7 +128,7 @@ export function defaultHomeSave(): HomeSave {
     dailyShop: undefined,
     lastShopSeenDate: '',
     nextInstanceSeq: 1,
-  };
+  });
 }
 
 export function migrateHomeSave(raw: unknown): HomeSave {
@@ -225,7 +232,7 @@ export function migrateHomeSave(raw: unknown): HomeSave {
     }
   }
 
-  return {
+  return markHomeValidated({
     visited: !!r.visited,
     coins: typeof r.coins === 'number' && Number.isFinite(r.coins) ? Math.max(0, Math.floor(r.coins)) : 0,
     unlockedHouses,
@@ -240,7 +247,7 @@ export function migrateHomeSave(raw: unknown): HomeSave {
     dailyShop,
     lastShopSeenDate: typeof r.lastShopSeenDate === 'string' ? r.lastShopSeenDate : '',
     nextInstanceSeq: maxSeq,
-  };
+  });
 }
 
 /**
@@ -287,19 +294,27 @@ export function rollDailyHomeShop(
   };
 }
 
-/** 保证 home 状态已初始化且每日兑换次数、每日 3 件家居铺已按本地日期对齐。 */
+/** 保证 home 状态已初始化且每日兑换次数、每日 3 件家居铺已按本地日期对齐（已校验对象走 O(1) 零拷贝快路径）。 */
 export function ensureHomeState(save: KitchenSave, now = Date.now()): KitchenSave {
   const today = todayKey(now);
-  const prev = save.home ? migrateHomeSave(save.home) : defaultHomeSave();
+  if (save.home && _validatedHomeRefs.has(save.home)) {
+    const h = save.home;
+    if (sameDayKey(h.exchangeDate, today) && h.dailyShop && sameDayKey(h.dailyShop.date, today)) {
+      return save;
+    }
+  }
+  const prev = save.home
+    ? (_validatedHomeRefs.has(save.home) ? save.home : migrateHomeSave(save.home))
+    : defaultHomeSave();
   let changed = !save.home;
   let next = prev;
 
   if (!sameDayKey(next.exchangeDate, today)) {
-    next = { ...next, exchangeDate: today, exchangeCount: 0 };
+    next = markHomeValidated({ ...next, exchangeDate: today, exchangeCount: 0 });
     changed = true;
   }
   if (!next.dailyShop || !sameDayKey(next.dailyShop.date, today)) {
-    next = { ...next, dailyShop: rollDailyHomeShop(today, 0) };
+    next = markHomeValidated({ ...next, dailyShop: rollDailyHomeShop(today, 0) });
     changed = true;
   }
 

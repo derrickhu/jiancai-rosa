@@ -3,7 +3,7 @@ import { Game } from './Game';
 import { TweenManager } from './TweenManager';
 import { OverlayManager } from './OverlayManager';
 import { Platform } from './PlatformService';
-import { trimTexturesToBudget } from '@/utils/assets';
+import { getPersistentKeepPaths, trimTexturesToBudget } from '@/utils/assets';
 import { pruneMapSlotCache } from '@/gameobjects/market/MapView';
 
 export interface Scene {
@@ -58,13 +58,14 @@ class SceneManagerClass {
     OverlayManager.bringToFront();
     console.log(`[SceneManager] 切换到场景: ${name}`);
 
-    // 每次场景切换后安全卸载上一场景残留大图与已关闭弹窗贴图，并将显存按 LRU 控制在安全水位内
+    // 每次场景切换后安全卸载上一场景残留大图（含菜场/秘境/家园）与已关闭弹窗贴图，
+    // 同时保活当前厨房房间与在用家具，回房间零色块闪烁、零重解码卡顿
     if (prevName && prevName !== name) {
       globalThis.setTimeout(() => {
         const curName = this._currentScene?.name;
         if (!curName) return;
         pruneMapSlotCache(curName !== 'market');
-        const evicted = trimTexturesToBudget(45, true);
+        const evicted = trimTexturesToBudget(50, true, getPersistentKeepPaths());
         if (evicted > 0) {
           console.log(`[SceneManager] 场景切换(${prevName} -> ${curName})释放闲置纹理 ${evicted} 张`);
           Platform.triggerGC();

@@ -12,9 +12,10 @@ const imageRetries = new Map<string, number>();
 const _lastAccess = new Map<string, number>();
 let _accessSeq = 0;
 let _autoTrimTimer = 0;
+let _persistentKeepPathsProvider: (() => Iterable<string>) | null = null;
 const IMAGE_RETRY = 2;
-const AUTO_TRIM_TRIGGER_MB = 62;
-const AUTO_TRIM_TARGET_MB = 48;
+const AUTO_TRIM_TRIGGER_MB = 66;
+const AUTO_TRIM_TARGET_MB = 52;
 const ADOPT_LARGE_PIXEL_THRESHOLD = 512 * 512;
 const ADOPT_FRAME_BUDGET = 2;
 const ADOPT_PRELOAD_BATCH = 8;
@@ -48,12 +49,27 @@ function getCachedApproxBytes(): number {
   return bytes;
 }
 
+/** 注册常规场景切换/自动水位裁剪时的常驻保活路径提供器（如当前厨房房间与在用家具，仅 7MB 左右；收到系统内存告警时仍可回收）。 */
+export function setPersistentKeepPathsProvider(provider: (() => Iterable<string>) | null): void {
+  _persistentKeepPathsProvider = provider;
+}
+
+/** 获取当前常驻保活路径（供 SceneManager 与自动水位裁剪复用；系统内存告警时不使用）。 */
+export function getPersistentKeepPaths(): Iterable<string> | undefined {
+  if (!_persistentKeepPathsProvider) return undefined;
+  try {
+    return _persistentKeepPathsProvider();
+  } catch {
+    return undefined;
+  }
+}
+
 function scheduleAutoBudgetTrim(): void {
   if (_autoTrimTimer) return;
   _autoTrimTimer = globalThis.setTimeout(() => {
     _autoTrimTimer = 0;
     if (getCachedApproxBytes() > AUTO_TRIM_TRIGGER_MB * 1024 * 1024) {
-      trimTexturesToBudget(AUTO_TRIM_TARGET_MB, true);
+      trimTexturesToBudget(AUTO_TRIM_TARGET_MB, true, getPersistentKeepPaths());
     }
   }, 80) as unknown as number;
 }
@@ -329,7 +345,7 @@ function isProtectedCoreAsset(path: string): boolean {
     || path.startsWith('subpkg_kitchen/ui_header_');
 }
 
-/** 真正跨大场景的一次性背景大图（不含弹窗底板；弹窗底板交由 48~62MB LRU 水位常驻保温与淘汰）。 */
+/** 真正跨大场景的一次性背景/专属大图（不含弹窗底板；含家园草地/房壳/家具，离场后立即释放显存）。 */
 function isTransientLargeSceneAsset(path: string): boolean {
   return path === 'boot/loading_bg.jpg'
     || path === 'subpkg_images/dest_street_bg.jpg'
@@ -337,6 +353,9 @@ function isTransientLargeSceneAsset(path: string): boolean {
     || path.startsWith('subpkg_images/stall_')
     || path.startsWith('subpkg_images/market_')
     || path.startsWith('subpkg_images/special_')
+    || path.startsWith('subpkg_images/home_bg_')
+    || path.startsWith('subpkg_images/home_house_')
+    || path.startsWith('subpkg_images/home_furn_')
     || path.startsWith('subpkg_kitchen/kitchen_room_');
 }
 

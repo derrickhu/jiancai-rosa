@@ -20,7 +20,7 @@ import {
   type HomeFurnDef,
 } from '@/sim';
 import { attachCanvasMoveUp, federatedToDesign, type DesignPoint } from '@/utils/canvasInteraction';
-import { fitSpriteInBox, isTextureReady } from '@/utils/assets';
+import { fitSpriteInBox, isTextureReady, watchTextures } from '@/utils/assets';
 import { homeFurnPreviewTexture } from '@/utils/homeAssets';
 import { destroyDisplayChildren } from '@/utils/destroy';
 import {
@@ -250,6 +250,13 @@ export class HomeFurnitureTray extends PIXI.Container {
       if (avA !== avB) return avB - avA;
       return a.price - b.price;
     });
+
+    // 仓库未摆家具按需懒加载：图就绪后仅局部刷新托盘，绝不阻塞进家园过场、也不触发全屋重排
+    if (ownedList.length > 0) {
+      watchTextures(ownedList.map((f) => f.assetPath), () => {
+        if (this.visible && !this.destroyed) this.refresh(onReady);
+      });
+    }
 
     const listX = 24;
     const listY = 66;

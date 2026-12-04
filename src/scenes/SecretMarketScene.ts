@@ -1,5 +1,6 @@
 import * as PIXI from 'pixi.js';
 import { AudioManager } from '@/core/AudioManager';
+import { CdnAssetService } from '@/core/CdnAssetService';
 import { EventBus } from '@/core/EventBus';
 import { EV } from '@/config/events';
 import { Game } from '@/core/Game';
@@ -91,11 +92,14 @@ import {
   fitCover,
   fitSpriteInBox,
   gameTexture,
+  getPersistentKeepPaths,
   isTextureReady,
   itemLookTexture,
   resolveItemAssetPath,
+  trimTexturesToBudget,
   watchTextures,
 } from '@/utils/assets';
+import { secretMarketSecondaryDiskPaths } from '@/utils/outingAssets';
 import { destroyDisplayChildren, isStageMounted } from '@/utils/destroy';
 import {
   HUD_ICON,
@@ -193,6 +197,31 @@ export class SecretMarketScene implements Scene {
   private _shopPanel = new SecretShopPanel();
   private _settled = false;
   private _adBusy = false;
+  private _prefetchEpoch = 0;
+
+  private _startSecondaryDiskPrefetch(): void {
+    const epoch = ++this._prefetchEpoch;
+    const paths = secretMarketSecondaryDiskPaths();
+    if (!paths.length) return;
+    void (async () => {
+      for (let i = 0; i < paths.length; i++) {
+        if (epoch !== this._prefetchEpoch || !this.container.parent) return;
+        try {
+          await CdnAssetService.download(paths[i]);
+        } catch { /* ignore */ }
+        if (i + 1 < paths.length) {
+          await new Promise<void>((r) => globalThis.setTimeout(r, 90));
+        }
+      }
+    })();
+  }
+
+  private _trimAfterSubOverlay(): void {
+    globalThis.setTimeout(() => {
+      if (!this.container.parent) return;
+      trimTexturesToBudget(52, true, getPersistentKeepPaths());
+    }, 60);
+  }
 
   constructor() {
     this.container.eventMode = 'static';
@@ -218,12 +247,14 @@ export class SecretMarketScene implements Scene {
     EventBus.on(EV.kitchenChanged, this._onKitchen);
     AudioManager.playBgm('outing');
     this.relayout();
+    this._startSecondaryDiskPrefetch();
     if (this._run.visionAll) {
       Platform.showToast('羊肚菌炖鸡食效生效：整片晨雾秘境迷雾全开！', 'success');
     }
   }
 
   onExit(): void {
+    this._prefetchEpoch += 1;
     EventBus.off(EV.kitchenChanged, this._onKitchen);
     TweenManager.cancelTarget(this._walkTimer);
     TweenManager.cancelTarget(this._body);
@@ -293,7 +324,6 @@ export class SecretMarketScene implements Scene {
       ...sceneArtPaths(),
       ...uiBarPaths(),
       ...Object.values(SECRET_NODE_META).map((m) => m.cardPath),
-      ...SECRET_ITEM_LIST.map((id) => resolveItemAssetPath(id)),
     ], onReady);
 
     // ── 全屏晨雾古集山水底图 ───────────────────────────────────────────────
@@ -1090,6 +1120,7 @@ export class SecretMarketScene implements Scene {
             Platform.showToast(`篮满暂存 ${added.stagedFoods} 件至木案，点行囊可腾挪或添竹屉`, 'none');
           }
           this.relayout();
+          this._trimAfterSubOverlay();
         },
       });
       return;
@@ -1111,6 +1142,7 @@ export class SecretMarketScene implements Scene {
             Platform.showToast(`篮满暂存 ${added.stagedFoods} 件至木案，点行囊可腾挪或添竹屉`, 'none');
           }
           this.relayout();
+          this._trimAfterSubOverlay();
         },
       });
       return;

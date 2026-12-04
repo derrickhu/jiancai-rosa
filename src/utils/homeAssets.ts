@@ -13,7 +13,7 @@ import {
   type HomeFurnDef,
 } from '@/sim/homeCatalog';
 import type { KitchenSave } from '@/sim/kitchen';
-import { getHomeSave } from '@/sim/home';
+import { getHomeSave, homeRoomPlacements } from '@/sim/home';
 import { gameTexture, isTextureReady } from './assets';
 import { sceneArtPaths } from '@/gameobjects/ui/scenePanel';
 import { HUD_ICON, P0_ART, uiBarPaths } from './ui';
@@ -78,32 +78,80 @@ export function homeFurnBaseScale(tex: PIXI.Texture, houseFurnMul: number): numb
   return (HOME_FURN_TEX_BASE_PX / maxSide) * HOME_FURN_DISPLAY_MUL * houseFurnMul;
 }
 
-/** 进家园前需要预加载的路径集合（仅拉取房壳 + 仓库已购 + 今日 3 件商店，极省流量）。 */
+/** 退出家园场景时清理 2×1 切片子纹理壳，避免持有已被淘汰的 BaseTexture 引用。 */
+export function clearHomeSliceCache(): void {
+  for (const entry of _sliceCache.values()) {
+    try { entry.frame0.destroy(false); } catch { /* ignore */ }
+    try { entry.frame1.destroy(false); } catch { /* ignore */ }
+  }
+  _sliceCache.clear();
+}
+
+/** 进家园过场最小阻塞集合：仅首屏立即可见的底图、房壳、当前已摆家具与顶栏/侧栏图标，极速秒进。 */
 export function homeSceneBootPaths(save: KitchenSave): string[] {
   const home = getHomeSave(save);
   const house = getHomeHouse(home.activeHouseId);
+  const activeTimeBtn = home.timeMode === 'night'
+    ? 'subpkg_images/home_btn_day.png'
+    : 'subpkg_images/home_btn_night.png';
   const paths = new Set<string>([
-    HOME_COIN_ICON_PATH,
-    'subpkg_images/home_btn_night.png',
-    'subpkg_images/home_btn_day.png',
-    'subpkg_images/home_btn_house.png',
-    HUD_ICON.coin,
-    P0_ART.adClapper,
     house.bgPath,
     house.shellPath,
-    'subpkg_images/scene_pk_cellar_wall.png',
-    ...sceneArtPaths(),
+    HOME_COIN_ICON_PATH,
+    activeTimeBtn,
+    'subpkg_images/home_btn_house.png',
+    HUD_ICON.coin,
     ...uiBarPaths(),
   ]);
 
+  for (const p of homeRoomPlacements(save, home.activeHouseId)) {
+    const def = getHomeFurn(p.furnId);
+    if (def) paths.add(def.assetPath);
+  }
+  return [...paths];
+}
+
+/** 进家园后在后台静默预热到磁盘（不占显存、不阻塞进场）的次级资源：切换昼夜钮、商店 3 件与仓库未摆家具。 */
+export function homeSceneSecondaryDiskPaths(save: KitchenSave): string[] {
+  const home = getHomeSave(save);
+  const essential = new Set(homeSceneBootPaths(save));
+  const paths = new Set<string>([
+    'subpkg_images/home_btn_night.png',
+    'subpkg_images/home_btn_day.png',
+    'subpkg_images/scene_pk_cellar_wall.png',
+    P0_ART.adClapper,
+    ...sceneArtPaths(),
+  ]);
+
+  for (const offer of home.dailyShop?.offers ?? []) {
+    const def = getHomeFurn(offer.furnId);
+    if (def) paths.add(def.assetPath);
+  }
   for (const [fid, qty] of Object.entries(home.owned)) {
     if (qty > 0) {
       const def = getHomeFurn(fid);
       if (def) paths.add(def.assetPath);
     }
   }
-  for (const offer of home.dailyShop?.offers ?? []) {
-    const def = getHomeFurn(offer.furnId);
+  for (const p of essential) paths.delete(p);
+  return [...paths];
+}
+
+/** 厨房闲时静默预热到磁盘的家园核心首屏资源（含前 6 件已摆家具，0 显存占用，首次点进家园即刻秒开）。 */
+export function homeIdlePrefetchPaths(save: KitchenSave): string[] {
+  const home = getHomeSave(save);
+  const house = getHomeHouse(home.activeHouseId);
+  const paths = new Set<string>([
+    house.bgPath,
+    house.shellPath,
+    HOME_COIN_ICON_PATH,
+    'subpkg_images/home_btn_night.png',
+    'subpkg_images/home_btn_day.png',
+    'subpkg_images/home_btn_house.png',
+  ]);
+  for (const p of homeRoomPlacements(save, home.activeHouseId)) {
+    if (paths.size >= 12) break;
+    const def = getHomeFurn(p.furnId);
     if (def) paths.add(def.assetPath);
   }
   return [...paths];
