@@ -78,9 +78,11 @@ export function kitchenCriticalPaths(save: KitchenSave): string[] {
 }
 
 /**
- * 厨房高频常驻弹窗（冰箱 / 灶台 / 老坛腌菜 / 阿橘小窝）固定底壳与装饰贴图。
- * 四个页面结构恒定、打开极频繁，合计仅约 12.7MB（未解锁阿橘前约 9.1MB）：
- * 在厨房闲时静默预热一次后常驻显存，出门逛菜场/去家园回房也不卸载，打开零兜底图闪烁。
+ * 厨房高频常驻弹窗固定底壳与装饰贴图：
+ * - 房间互动页：冰箱 / 灶台 / 老坛腌菜 / 阿橘小窝（~9.1–12.7MB）
+ * - 左侧常驻入口页：烟火手账 / 今日菜单 / 寻味抽签 / 街坊点单（~15.1MB）
+ * 合计约 24–28MB（含当前房屋+家具总常驻约 35MB，远低于 52MB 预算且收到 onMemoryWarning 仍允许强回收）：
+ * 在厨房闲时分帧静默预热一次后常驻显存，出门逛菜场/去家园回房也不卸载，点开零网络等待、零兜底图闪烁。
  */
 export function kitchenPermanentPanelPaths(save: KitchenSave): string[] {
   const paths = [
@@ -95,6 +97,19 @@ export function kitchenPermanentPanelPaths(save: KitchenSave): string[] {
     P0_ART.chefFire,
     P0_ART.adClapper,
     ...P0_ART.spoons,
+    // 左侧常驻功能页：今日菜单 / 寻味抽签 / 街坊点单 / 烟火手账
+    'subpkg_images/scene_menu_wall.png',
+    'subpkg_images/scene_gacha_wall.png',
+    'subpkg_images/scene_gacha_cushion.png',
+    'subpkg_kitchen/ui_recipe_paper.png',
+    'subpkg_images/scene_order_wall.png',
+    'subpkg_images/scene_order_slip.png',
+    'subpkg_images/scene_order_photo.png',
+    'subpkg_images/scene_dex_book.png',
+    'subpkg_images/scene_dex_photo.png',
+    'subpkg_images/scene_dex_washi.png',
+    'subpkg_images/scene_club_note.png',
+    P0_ART.dexStamp,
   ];
   if (catUnlocked(save)) {
     paths.push(

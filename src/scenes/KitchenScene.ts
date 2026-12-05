@@ -159,8 +159,18 @@ const IDLE_DISK_PREFETCH_PATHS = [
   'subpkg_images/scene_pk_ink_divider.png',
   'subpkg_images/scene_dex_book.png',
   'subpkg_images/scene_dex_tab.png',
+  'subpkg_images/scene_dex_photo.png',
+  'subpkg_images/scene_dex_washi.png',
   'subpkg_images/scene_order_wall.png',
+  'subpkg_images/scene_order_slip.png',
+  'subpkg_images/scene_order_photo.png',
   'subpkg_images/scene_menu_wall.png',
+  'subpkg_images/scene_gacha_wall.png',
+  'subpkg_images/scene_gacha_cushion.png',
+  // 游戏圈 / 福利社低频页：静默落盘缓存，不常驻显存
+  'subpkg_images/scene_club_board.png',
+  'subpkg_images/scene_club_note.png',
+  'subpkg_images/scene_club_basket.png',
   'subpkg_images/dest_street_bg.jpg',
   'subpkg_images/outing_curtain.jpg',
 ] as const;
@@ -339,7 +349,7 @@ export class KitchenScene implements Scene {
           gameTexture(p);
         }
         if (i + 1 < paths.length) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 110));
+          await new Promise<void>((resolve) => setTimeout(resolve, 80));
         }
       }
     })();
