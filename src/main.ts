@@ -55,6 +55,7 @@ function handleCloudSaveReload(info: CloudImportInfo): void {
 
 async function main(): Promise<void> {
   initAnalytics();
+  analytics.trackBootMilestone('boot_start', 0);
   DouyinWelfareManager.init();
   if (typeof GameGlobal !== 'undefined') {
     const prevError = GameGlobal.onError;
@@ -113,6 +114,7 @@ async function main(): Promise<void> {
   }
   if (resolvedUserId) {
     setAnalyticsUserId(resolvedUserId);
+    analytics.trackBootMilestone('login_ok');
   } else {
     console.warn('[jiancai] 未拿到登录 userId，经分仅以 anonymous_id 上报');
   }
@@ -126,6 +128,7 @@ async function main(): Promise<void> {
   const enterKitchen = (): void => {
     if (SceneManager.current !== loading) return;
     loading.setProgress(1);
+    analytics.trackBootMilestone('home_ready');
     SceneManager.register(new KitchenScene());
     SceneManager.register(new DestinationScene());
     SceneManager.register(new MarketScene());
@@ -201,12 +204,15 @@ async function main(): Promise<void> {
     analytics.trackSessionEnd('app-hide');
     lastHideAt = Date.now();
   });
-  Platform.onShow(() => {
-    if (lastHideAt > 0) {
-      analytics.trackAppShow({
-        from_background: true,
-        background_ms: Math.max(0, Date.now() - lastHideAt),
-      });
+  Platform.onShow((showRes) => {
+    if (lastHideAt > 0 || showRes) {
+      analytics.trackAppShow(
+        {
+          from_background: lastHideAt > 0,
+          background_ms: lastHideAt > 0 ? Math.max(0, Date.now() - lastHideAt) : 0,
+        },
+        showRes && typeof showRes === 'object' ? showRes : null,
+      );
     }
   });
   Platform.onMemoryWarning((res) => {

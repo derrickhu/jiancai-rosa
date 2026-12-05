@@ -8,10 +8,15 @@
  * 其它游戏复用本套模板时，改这里 + 后端函数目录名 + CloudBase GAME_KEY 环境变量即可。
  */
 
+import {
+  DEFAULT_CLOUDBASE_ORIGIN,
+  ANALYTICS_INGEST_PATH as SDK_ANALYTICS_INGEST_PATH,
+} from '@gp/publish-sdk';
+
 export const GAME_KEY = 'jiancai';
 
-/** CloudBase HTTP 访问服务根域名（不含路径） */
-export const BACKEND_BASE_URL = 'https://rosa-env-d7grf78r5dbd37323.service.tcloudbase.com';
+/** CloudBase HTTP 访问服务根域名（由统一包 @gp/publish-sdk 维护） */
+export const BACKEND_BASE_URL = DEFAULT_CLOUDBASE_ORIGIN;
 
 /** HTTP 访问服务挂载路径前缀（与 CloudBase 云函数名一致：cloudfunctions/${GAME_KEY}-api） */
 export const BACKEND_PATH_PREFIX = `/${GAME_KEY}-api`;
@@ -23,8 +28,8 @@ export const BACKEND_TUTORIAL_COMPLETE_PATH = `${BACKEND_PATH_PREFIX}/tutorial/c
 export const BACKEND_GAME_CLUB_DECRYPT_PATH = `${BACKEND_PATH_PREFIX}/game-club/decrypt`;
 export const BACKEND_HEALTH_PATH = `${BACKEND_PATH_PREFIX}/health`;
 
-/** 经分批量上报（多游戏共用 analytics-ingest，按 game_key=jiancai 区分） */
-export const ANALYTICS_INGEST_PATH = '/analytics-ingest/track';
+/** 经分批量上报（统一由 @gp/publish-sdk 的 PublishAnalyticsClient 维护） */
+export const ANALYTICS_INGEST_PATH = SDK_ANALYTICS_INGEST_PATH;
 export const ANALYTICS_ENDPOINT = `${BACKEND_BASE_URL}${ANALYTICS_INGEST_PATH}`;
 
 /** 请求超时（毫秒） */

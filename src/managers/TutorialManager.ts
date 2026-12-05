@@ -187,6 +187,8 @@ class TutorialManagerClass {
   }
 
   advanceTo(step: TutorialStep): void {
+    // 已完成的新手引导绝对不可重复上报 completed（曾因多处调用导致人均刷屏 180 次）
+    if (this._step >= TutorialStep.COMPLETED) return;
     if (!this._started && step !== TutorialStep.COMPLETED) return;
     if (step !== TutorialStep.COMPLETED) {
       const currentOrder = TUTORIAL_ORDER.get(this._step);
@@ -259,6 +261,7 @@ class TutorialManagerClass {
   }
 
   forceComplete(): void {
+    if (this._step >= TutorialStep.COMPLETED) return;
     if (this._started && this._step > TutorialStep.NOT_STARTED && this._step < TutorialStep.COMPLETED) {
       trackTutorialLeave(this._step, 'skip');
     }
